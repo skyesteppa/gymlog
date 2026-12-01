@@ -1,3 +1,4 @@
+import { Calculator } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { Equip, Mode } from '../data/exercises'
 import type { LoggedSet, Target } from '../db'
@@ -54,7 +55,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
       >
         <span
           className={cx(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold',
+            set.done && 'animate-pop', 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold',
             set.done ? 'bg-good text-white' : warm ? 'bg-warn/15 text-warn' : 'bg-card text-mute',
           )}
         >
@@ -75,7 +76,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
   return (
     <div ref={ref} className={cx('scroll-mt-24 rounded-3xl border-2 p-3', warm ? 'border-warn/60 bg-card' : 'border-acc bg-card')}>
       <div className="mb-2">
-        <div className="truncate text-base font-extrabold text-acc">{title}</div>
+        {title && <div className="truncate text-base font-extrabold text-acc">{title}</div>}
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-lg font-bold">
             {warm ? `Opwarmset ${label.replace('W', '')}` : position}
@@ -85,7 +86,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
             <span className="text-sm text-mute">
               doel {fmtRange(target.repMin, target.repMax)}
               {target.unit === 'sec' ? ' s' : ''}
-              {target.rirMin != null && ` · RIR ${fmtRange(target.rirMin, target.rirMax)}`}
+              {target.unit === 'sec' ? '' : ' reps'}
             </span>
           )}
         </div>
@@ -103,7 +104,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
             <span>{weightLabel}</span>
             {onPlates && set.weight != null && (
               <button type="button" onClick={onPlates} className="rounded-lg bg-card2 px-2.5 py-1 text-sm font-bold text-ink active:bg-line">
-                🏋️ Schijven
+                <Calculator size={15} className="mr-1 inline" />Schijven
               </button>
             )}
           </div>
@@ -119,8 +120,8 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
       {!warm && mode !== 'time' && (
         <div className="mb-3">
           <div className="mb-1 flex items-center justify-between text-sm text-mute">
-            <span>RIR (reps over)</span>
-            {target.star && isLastWork && <span className="font-semibold text-warn">* laatste set: 0 RIR mag</span>}
+            <span>Reps in de tank (RIR)</span>
+            {target.star && isLastWork && <span className="font-semibold text-warn">laatste set mag tot falen</span>}
           </div>
           <div className="grid grid-cols-5 gap-2">
             {[0, 1, 2, 3, 4].map((n) => (

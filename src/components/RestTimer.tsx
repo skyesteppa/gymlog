@@ -1,9 +1,11 @@
+import { Plus, SkipForward } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fmtClock } from '../lib/format'
 import { beep, unlockAudio } from '../lib/sound'
 import { addTime, markFired, stopTimer, useTimer } from '../lib/timer'
+import { Ring } from './Icons'
 
-/** Rusttimer onderaan het scherm. Rekent met een eindtijdstip, dus klopt ook na vergrendelen. */
+/** Rusttimer onderaan: ring met de resterende tijd en wat er hierna komt. Klopt ook na vergrendelen. */
 export function RestTimer({ sound }: { sound: boolean }) {
   const t = useTimer()
   const [now, setNow] = useState(() => Date.now())
@@ -43,43 +45,56 @@ export function RestTimer({ sound }: { sound: boolean }) {
     return (
       <button
         type="button"
-        className="animate-flash bg-brand mx-2 mb-2 flex min-h-28 w-[calc(100%-1rem)] flex-col items-center justify-center rounded-3xl text-white shadow-2xl"
+        className="animate-flash bg-brand mx-2 mb-2 flex min-h-24 w-[calc(100%-1rem)] flex-col items-center justify-center rounded-3xl px-4 text-white shadow-2xl"
         onClick={() => {
           unlockAudio()
           stopTimer()
         }}
       >
-        <span className="text-3xl font-black">Rust voorbij! 💥</span>
-        <span className="text-base font-semibold">Volgende set · tik om te sluiten</span>
+        <span className="text-3xl font-black">Rust voorbij!</span>
+        <span className="text-base font-semibold">{t.next ? `Nu: ${t.next}` : 'Volgende set'} · tik om te sluiten</span>
       </button>
     )
   }
 
-  const pct = Math.min(100, Math.max(0, (1 - remaining / t.duration) * 100))
+  const left = Math.max(0, remaining)
   return (
-    <div className="mx-2 mb-2 overflow-hidden rounded-3xl border border-line bg-card shadow-2xl">
-      <div className="h-1.5 bg-line">
-        <div className="bg-brand h-full transition-[width] duration-200" style={{ width: `${pct}%` }} />
+    <div className="mx-2 mb-2 flex items-center gap-3 rounded-3xl border border-line bg-card p-2.5 shadow-2xl">
+      <Ring value={1 - left / t.duration} size={66} stroke={7} color="var(--color-acc)" track="var(--color-card2)">
+        <span className="text-lg font-black tabular-nums">{fmtClock(left)}</span>
+      </Ring>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-bold tracking-wider text-mute uppercase">Rust</div>
+        {t.next ? (
+          <div className="line-clamp-2 text-[15px] leading-tight font-extrabold">
+            <span className="text-mute">Volgende: </span>
+            {t.next}
+          </div>
+        ) : (
+          <div className="truncate text-base font-extrabold">{t.label.replace(/^Rust · /, '')}</div>
+        )}
       </div>
-      <div className="flex items-center gap-2 p-2 pl-4">
-        <div className="min-w-0 flex-1">
-          <div className="text-brand text-4xl leading-none font-black">{fmtClock(remaining)}</div>
-          <div className="truncate text-sm text-mute">{t.label}</div>
-        </div>
-        <button
-          type="button"
-          className="h-14 rounded-2xl bg-card2 px-4 text-lg font-bold active:bg-line"
-          onClick={() => {
-            unlockAudio()
-            addTime(30)
-          }}
-        >
-          +30 s
-        </button>
-        <button type="button" className="h-14 rounded-2xl bg-card2 px-4 text-lg font-bold text-mute active:bg-line" onClick={() => stopTimer()}>
-          Overslaan
-        </button>
-      </div>
+      <button
+        type="button"
+        aria-label="30 seconden extra"
+        className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-card2 text-xs font-bold active:bg-line"
+        onClick={() => {
+          unlockAudio()
+          addTime(30)
+        }}
+      >
+        <Plus size={18} strokeWidth={2.6} />
+        30 s
+      </button>
+      <button
+        type="button"
+        aria-label="Rust overslaan"
+        className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-card2 text-xs font-bold text-mute active:bg-line"
+        onClick={() => stopTimer()}
+      >
+        <SkipForward size={18} strokeWidth={2.6} />
+        Klaar
+      </button>
     </div>
   )
 }

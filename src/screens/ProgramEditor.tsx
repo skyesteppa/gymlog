@@ -203,7 +203,7 @@ export function ProgramEditor({ settings, onBack }: { settings: Settings; onBack
 
   return (
     <div className="pb-48">
-      <ScreenHeader title="✏️ Schema aanpassen" sub="Geldt vanaf je volgende training" left={<BackButton onClick={onBack} />} />
+      <ScreenHeader title="Schema aanpassen" sub="Geldt vanaf je volgende training" left={<BackButton onClick={onBack} />} />
       <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-4">
         {base.map((x) => (
           <button
@@ -213,7 +213,7 @@ export function ProgramEditor({ settings, onBack }: { settings: Settings; onBack
             className={cx('h-11 shrink-0 rounded-2xl px-4 font-black', x.id === wid ? 'text-white' : 'bg-card text-mute')}
             style={x.id === wid ? { background: WORKOUT_META[x.id].color } : undefined}
           >
-            {WORKOUT_META[x.id].emoji} {x.name}
+            {x.name}
           </button>
         ))}
       </div>

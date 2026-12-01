@@ -6,6 +6,8 @@ export interface TimerState {
   endAt: number
   duration: number
   label: string
+  /** Wat er na de rust komt, bv. "Leg press · 32,5 kg × 6" */
+  next?: string
   /** Al gemeld dat de rust voorbij is? */
   fired: boolean
 }
@@ -34,9 +36,9 @@ function write(next: TimerState | null) {
   listeners.forEach((l) => l())
 }
 
-export function startTimer(seconds: number, label: string) {
+export function startTimer(seconds: number, label: string, next?: string) {
   if (seconds <= 0) return
-  write({ endAt: Date.now() + seconds * 1000, duration: seconds, label, fired: false })
+  write({ endAt: Date.now() + seconds * 1000, duration: seconds, label, next, fired: false })
 }
 
 export function addTime(seconds: number) {

@@ -167,7 +167,7 @@ export function Group({ settings }: { settings: Settings }) {
 
   return (
     <div className="pb-48">
-      <HeroHeader title={data ? `${data.group.name} 👥` : 'Groep 👥'}>
+      <HeroHeader title={data ? data.group.name : 'Groep'}>
         {data ? (
           <div className="mt-2 flex items-center gap-2">
             <span className="text-white/90">{data.members.length} leden · code</span>

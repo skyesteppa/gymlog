@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { WORKOUT_BY_ID, WORKOUT_META, type WorkoutId } from '../data/program'
+import { WORKOUT_BY_ID, type WorkoutId } from '../data/program'
 import { PAINS, type Checkin, type Pain } from '../db'
 import { Btn, cx, Sheet } from './ui'
 
@@ -34,13 +34,12 @@ export function CheckinSheet({ workout, deload, onCancel, onStart }: { workout: 
   if (!workout) return null
 
   const w = WORKOUT_BY_ID[workout]
-  const meta = WORKOUT_META[workout]
   const bad = (sleep === 1 ? 1 : 0) + (energy === 1 ? 1 : 0) + (pain.length ? 1 : 0)
   const suggestLight = bad >= 2 && !deload
   const go = (light: boolean) => onStart({ sleep, energy, pain, light })
 
   return (
-    <Sheet open title={`${meta.emoji} Klaar voor ${w.name}?`} onClose={onCancel}>
+    <Sheet open title={`Klaar voor ${w.name}?`} onClose={onCancel}>
       <Choice
         label="Hoe heb je geslapen?"
         value={sleep}

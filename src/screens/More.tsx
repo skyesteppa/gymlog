@@ -68,7 +68,7 @@ export function More({ settings, backupRef, onEditProgram }: { settings: Setting
 
   return (
     <div className="pb-48">
-      <HeroHeader title="Meer ⚙️">
+      <HeroHeader title="Meer">
         <p className="mt-1 text-white/90">Stijl, schema, doelen en back-up.</p>
       </HeroHeader>
       <div className="px-4">

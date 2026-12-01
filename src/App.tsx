@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChartLine, Dumbbell, Ellipsis, PersonStanding, Users } from 'lucide-react'
 import { RestTimer } from './components/RestTimer'
+import { ToastView } from './components/ToastView'
 import { cx } from './components/ui'
 import { setProgram } from './data/program'
 import { cloudReady, flushOutbox } from './lib/cloud'
@@ -24,18 +26,12 @@ type Route =
   | { name: 'report'; monday: string }
   | { name: 'program' }
 
-const icon = (d: ReactNode) => (
-  <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-    {d}
-  </svg>
-)
-
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
-  { id: 'home', label: 'Training', icon: icon(<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12" />) },
-  { id: 'body', label: 'Lichaam', icon: icon(<><circle cx="12" cy="5" r="2.5" /><path d="M12 8v7m0 0-3 6m3-6 3 6M6 11l6-2 6 2" /></>) },
-  { id: 'charts', label: 'Voortgang', icon: icon(<path d="M4 20V4M4 20h16M8 16l4-5 3 3 5-7" />) },
-  { id: 'group', label: 'Groep', icon: icon(<><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5.5" /></>) },
-  { id: 'more', label: 'Meer', icon: icon(<><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>) },
+  { id: 'home', label: 'Training', icon: <Dumbbell size={24} strokeWidth={2.2} /> },
+  { id: 'body', label: 'Lichaam', icon: <PersonStanding size={24} strokeWidth={2.2} /> },
+  { id: 'charts', label: 'Voortgang', icon: <ChartLine size={24} strokeWidth={2.2} /> },
+  { id: 'group', label: 'Groep', icon: <Users size={24} strokeWidth={2.2} /> },
+  { id: 'more', label: 'Meer', icon: <Ellipsis size={24} strokeWidth={2.2} /> },
 ]
 
 export default function App() {
@@ -132,6 +128,7 @@ export default function App() {
   return (
     <div className="mx-auto min-h-full max-w-xl">
       {content}
+      <ToastView />
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-xl">
         <div className="pointer-events-auto">
           <RestTimer sound={settings.sound} />

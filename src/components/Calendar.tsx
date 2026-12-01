@@ -70,7 +70,7 @@ export function Calendar({ sessions, onOpen }: { sessions: Session[]; onOpen: (i
               style={main ? { background: WORKOUT_META[main.workout].color, color: '#fff' } : undefined}
             >
               {d.getDate()}
-              {main && <span className="text-[10px] leading-none">{WORKOUT_META[main.workout].emoji}</span>}
+              
             </button>
           )
         })}

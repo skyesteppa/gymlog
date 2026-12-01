@@ -16,7 +16,7 @@ export function Body({ settings }: { settings: Settings }) {
   const [tab, setTab] = useState<Tab>('gewicht')
   return (
     <div className="pb-48">
-      <HeroHeader title="Lichaam 🏃">
+      <HeroHeader title="Lichaam">
         <p className="mt-1 text-white/90">Gewicht, taille en foto's. Alles blijft op je iPhone.</p>
       </HeroHeader>
       <div className="px-4 pt-4">

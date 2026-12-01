@@ -1,12 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { BarChart3, ChevronRight, Flame, HardDriveDownload, Leaf, Play } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { CheckinSheet } from '../components/CheckinSheet'
-import { Btn, Card, cx, HeroHeader, SectionTitle } from '../components/ui'
+import { Ring, WorkoutTile } from '../components/Icons'
+import { Btn, Card, cx, SectionTitle } from '../components/ui'
 import { exerciseName } from '../data/exercises'
 import { activeSlots, WORKOUTS, WORKOUT_BY_ID, WORKOUT_META, type WorkoutId } from '../data/program'
-import { db, type Checkin } from '../db'
-import { anchorForWeek, cycleInfo } from '../lib/cycle'
-import { addDays, fmtDay, fmtWeekday, mondayOf, todayISO, toISO } from '../lib/dates'
+import { db, type Checkin, type Session } from '../db'
+import { anchorForWeek, cycleInfo, targetFor } from '../lib/cycle'
+import { addDays, daysBetween, fmtDay, fmtWeekday, mondayOf, parseISO, todayISO, toISO } from '../lib/dates'
 import { fatigueSignals, weekStreak } from '../lib/insights'
 import { createSession } from '../lib/session'
 import { setSetting, type Settings } from '../lib/settings'
@@ -15,10 +17,47 @@ const DAY = 86_400_000
 
 function greeting(): string {
   const h = new Date().getHours()
-  if (h < 6) return 'Nachtuil 🦉'
-  if (h < 12) return 'Goeiemorgen 👋'
-  if (h < 18) return 'Goeiemiddag 👋'
-  return 'Goeienavond 👋'
+  if (h < 6) return 'Nog wakker?'
+  if (h < 12) return 'Goeiemorgen'
+  if (h < 18) return 'Goeiemiddag'
+  return 'Goeienavond'
+}
+
+/** Aanbevolen training: één die je deze week nog niet deed, en die het langst geleden is. */
+export function recommend(done: Session[], monday: string): WorkoutId {
+  const last = (w: WorkoutId) => done.find((s) => s.workout === w)?.startedAt ?? 0
+  const notYet = WORKOUTS.filter((w) => !done.some((s) => s.workout === w.id && s.date >= monday))
+  const pool = notYet.length ? notYet : WORKOUTS
+  return [...pool].sort((a, b) => last(a.id) - last(b.id))[0].id
+}
+
+/** Geschatte duur in minuten (werk ±45 s per set + rust + opwarmen). */
+function estimate(w: WorkoutId, week: number): number {
+  const secs = activeSlots(WORKOUT_BY_ID[w]).reduce((a, s) => a + targetFor(s, week).sets * (45 + s.rest[0]), 0)
+  return Math.round((secs / 60 + 6) / 5) * 5
+}
+
+function ago(iso: string | undefined): string {
+  if (!iso) return 'nog nooit gedaan'
+  const d = daysBetween(parseISO(iso), parseISO(todayISO()))
+  if (d === 0) return 'vandaag gedaan'
+  if (d === 1) return 'gisteren'
+  return `${d} dagen geleden`
+}
+
+function Notice({ icon, title, sub, onClick, tone }: { icon: ReactNode; title: string; sub: string; onClick: () => void; tone: 'brand' | 'warn' | 'info' }) {
+  return (
+    <button type="button" onClick={onClick} className="shadow-card flex w-full items-center gap-3 rounded-2xl bg-card p-3 text-left active:bg-card2">
+      <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tone === 'brand' ? 'bg-brand text-white' : tone === 'warn' ? 'bg-warn/15 text-warn' : 'bg-info/15 text-info')}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-extrabold">{title}</span>
+        <span className="block truncate text-sm text-mute">{sub}</span>
+      </span>
+      <ChevronRight size={20} className="text-mute" />
+    </button>
+  )
 }
 
 export function Home({
@@ -39,14 +78,17 @@ export function Home({
   const lastMonday = toISO(addDays(mondayOf(new Date()), -7))
   const active = sessions.find((s) => s.status === 'active')
   const done = sessions.filter((s) => s.status === 'done').sort((a, b) => b.startedAt - a.startedAt)
-  const thisWeek = done.filter((s) => s.date >= monday)
+  const thisWeek = done.filter((s) => s.date >= monday).sort((a, b) => a.startedAt - b.startedAt)
   const streak = weekStreak(done)
   const fatigue = fatigueSignals(done, settings)
   const hadLastWeek = done.some((s) => s.date >= lastMonday && s.date < monday)
   const showReport = hadLastWeek && settings.reportSeen !== lastMonday
-
   const backupAge = settings.lastBackup ? (Date.now() - settings.lastBackup) / DAY : Infinity
   const needsBackup = done.length > 0 && backupAge > 7
+
+  const rec = recommend(done, monday)
+  const recW = WORKOUT_BY_ID[rec]
+  const recLast = done.find((s) => s.workout === rec)?.date
 
   const start = (w: WorkoutId) => {
     if (active) {
@@ -55,144 +97,145 @@ export function Home({
     }
     setCheckinFor(w)
   }
-
   const begin = async (c: Checkin) => {
     const w = checkinFor!
     setCheckinFor(null)
-    const id = await createSession(w, settings, c)
-    onOpen(id)
+    onOpen(await createSession(w, settings, c))
   }
 
   return (
     <div className="pb-48">
-      <HeroHeader title={greeting()}>
-        <div className="mt-3 flex items-end justify-between gap-3">
-          <div>
-            <div className="text-5xl leading-none font-black">
-              Week {info.week}
-              <span className="text-2xl font-bold text-white/75">/8</span>
-            </div>
-            <div className="mt-1 text-base font-semibold text-white/90">
-              {info.phase.name} · cyclus {info.cycle} · acc. {info.variant}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-white/20 px-3 py-2 text-center backdrop-blur">
-            <div className="text-2xl font-black">🔥 {streak}</div>
-            <div className="text-xs font-semibold text-white/90">{streak === 1 ? 'week' : 'weken'} op rij</div>
+      {/* Kop: begroeting, week van de cyclus en je reeks */}
+      <div className="bg-brand pt-safe rounded-b-[2rem] px-5 pb-5 text-white shadow-lg">
+        <div className="mt-2 flex items-center justify-between">
+          <h1 className="text-3xl font-black tracking-tight">{greeting()}</h1>
+          <span className="flex items-center gap-1 rounded-full bg-white/20 px-3 py-1.5 text-sm font-black backdrop-blur">
+            <Flame size={16} strokeWidth={2.6} /> {streak} {streak === 1 ? 'week' : 'weken'}
+          </span>
+        </div>
+        <div className="mt-4 flex items-center gap-4">
+          <Ring value={info.week / 8} size={76} stroke={8} color="#fff">
+            <span className="text-center leading-none">
+              <span className="block text-2xl font-black">{info.week}</span>
+              <span className="block text-[10px] font-bold opacity-80">VAN 8</span>
+            </span>
+          </Ring>
+          <div className="min-w-0">
+            <div className="text-xl font-black">{info.phase.name}</div>
+            <div className="text-sm text-white/85">{info.phase.desc}</div>
           </div>
         </div>
-        <p className="mt-2 text-sm text-white/85">{info.phase.desc}</p>
-
-        {/* Voortgang van de week: 5 bolletjes */}
-        <div className="mt-4 flex items-center gap-2">
+        {/* Deze week */}
+        <div className="mt-4 grid grid-cols-5 gap-2">
           {Array.from({ length: 5 }, (_, i) => {
-            const s = [...thisWeek].reverse()[i]
+            const s = thisWeek[i]
             return (
-              <div
-                key={i}
-                className={cx('flex h-10 flex-1 items-center justify-center rounded-xl text-sm font-black', s ? 'bg-white text-[#151833]' : 'bg-white/20 text-white/70')}
-              >
-                {s ? `${WORKOUT_META[s.workout].emoji} ${fmtWeekday(s.date)}` : i + 1}
+              <div key={i} className={cx('flex h-12 flex-col items-center justify-center rounded-xl', s ? 'bg-white' : 'bg-white/15')}>
+                {s ? (
+                  <>
+                    <span className="h-2 w-2 rounded-full" style={{ background: WORKOUT_META[s.workout].color }} />
+                    <span className="text-xs font-black text-[#151833]">{fmtWeekday(s.date)}</span>
+                  </>
+                ) : (
+                  <span className="text-sm font-bold text-white/60">{i + 1}</span>
+                )}
               </div>
             )
           })}
         </div>
         <div className="mt-1.5 text-sm font-semibold text-white/90">
-          {thisWeek.length >= 5 ? 'Week voltooid! 🏆' : `${thisWeek.length}/5 trainingen deze week`}
+          {thisWeek.length >= 5 ? 'Week voltooid! Sterk bezig.' : `${thisWeek.length} van 5 trainingen deze week`}
         </div>
-      </HeroHeader>
+      </div>
 
       <div className="px-4">
-        {active && (
-          <button
-            type="button"
-            onClick={() => onOpen(active.id!)}
-            className="shadow-glow mt-4 w-full rounded-3xl p-4 text-left text-white"
-            style={{ background: WORKOUT_META[active.workout].color }}
-          >
-            <div className="text-sm font-bold uppercase opacity-90">Bezig</div>
-            <div className="text-2xl font-black">
-              {WORKOUT_META[active.workout].emoji} {WORKOUT_BY_ID[active.workout].name} verderzetten →
-            </div>
+        {/* Vandaag */}
+        {active ? (
+          <button type="button" onClick={() => onOpen(active.id!)} className="shadow-card mt-4 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left">
+            <WorkoutTile id={active.workout} size={60} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-mute uppercase">Bezig</span>
+              <span className="block text-2xl font-black">{WORKOUT_BY_ID[active.workout].name}</span>
+            </span>
+            <span className="bg-brand flex h-12 items-center gap-1 rounded-2xl px-4 font-black text-white">
+              Verder <ChevronRight size={18} />
+            </span>
           </button>
-        )}
-
-        {fatigue.suggest && (
-          <Card className="mt-4 border-2 border-info/40">
-            <div className="text-lg font-black text-info">🧘 Tijd voor een deload?</div>
-            <p className="mt-1 text-sm text-mute">
-              {fatigue.regressions.length > 0 && `Achteruit: ${fatigue.regressions.slice(0, 3).join(', ')}. `}
-              {fatigue.pains > 0 && `${fatigue.pains}× pijn gemeld. `}
-              {fatigue.badCheckins > 0 && `${fatigue.badCheckins}× slecht geslapen of weinig energie. `}
-              Een week lichter trainen laat je herstellen; daarna start een nieuwe cyclus.
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Btn
-                variant="primary"
-                onClick={() => {
-                  if (window.confirm('Deze week wordt een deload (week 8). Volgende maandag start een nieuwe cyclus. Doorgaan?')) {
-                    void setSetting('cycleAnchor', anchorForWeek(8))
-                  }
-                }}
-              >
-                Start deload
-              </Btn>
-              <Btn onClick={() => void setSetting('deloadDismissed', monday)}>Nu niet</Btn>
+        ) : (
+          <Card className="mt-4 p-4">
+            <div className="text-sm font-bold tracking-wider text-mute uppercase">Vandaag aanbevolen</div>
+            <div className="mt-2 flex items-center gap-3">
+              <WorkoutTile id={rec} size={64} radius={20} />
+              <div className="min-w-0 flex-1">
+                <div className="text-3xl leading-none font-black">{recW.name}</div>
+                <div className="mt-1 text-sm text-mute">
+                  {activeSlots(recW).length} oefeningen · ±{estimate(rec, info.week)} min · {ago(recLast)}
+                </div>
+              </div>
             </div>
+            <div className="mt-2 truncate text-sm text-mute">
+              {activeSlots(recW)
+                .filter((s) => s.role !== 'backoff')
+                .slice(0, 4)
+                .map((s) => exerciseName(s.ex))
+                .join(' · ')}
+            </div>
+            <Btn variant="primary" className="mt-3 flex h-15 w-full items-center justify-center gap-2 text-xl" onClick={() => start(rec)}>
+              <Play size={22} fill="currentColor" /> Start {recW.name}
+            </Btn>
           </Card>
         )}
 
-        {showReport && (
-          <button type="button" onClick={() => onReport(lastMonday)} className="bg-brand shadow-glow mt-4 w-full rounded-3xl p-4 text-left text-white">
-            <div className="text-lg font-black">📊 Je weekrapport is klaar</div>
-            <div className="text-sm text-white/90">Records, volume en lichaam van vorige week. Tik om te bekijken.</div>
-          </button>
+        {/* Meldingen, compact */}
+        {(fatigue.suggest || showReport || needsBackup) && (
+          <div className="mt-3 flex flex-col gap-2">
+            {fatigue.suggest && (
+              <Notice
+                tone="info"
+                icon={<Leaf size={20} />}
+                title="Tijd voor een deload?"
+                sub={[fatigue.regressions.length ? `Achteruit: ${fatigue.regressions.slice(0, 2).join(', ')}` : '', fatigue.pains ? `${fatigue.pains}× pijn` : '']
+                  .filter(Boolean)
+                  .join(' · ')}
+                onClick={() => {
+                  const ok = window.confirm('Je lichaam geeft signalen van vermoeidheid. Deze week een deload doen (week 8)? Volgende maandag start een nieuwe cyclus.\n\nOK = deload starten · Annuleren = nu niet')
+                  if (ok) void setSetting('cycleAnchor', anchorForWeek(8))
+                  else void setSetting('deloadDismissed', monday)
+                }}
+              />
+            )}
+            {showReport && <Notice tone="brand" icon={<BarChart3 size={20} />} title="Je weekrapport is klaar" sub="Records, volume en lichaam van vorige week" onClick={() => onReport(lastMonday)} />}
+            {needsBackup && (
+              <Notice
+                tone="warn"
+                icon={<HardDriveDownload size={20} />}
+                title="Tijd voor een back-up"
+                sub={settings.lastBackup ? `Laatste back-up ${Math.floor(backupAge)} dagen oud` : 'Nog geen back-up gemaakt'}
+                onClick={onGoBackup}
+              />
+            )}
+          </div>
         )}
 
-        {needsBackup && (
-          <button type="button" onClick={onGoBackup} className="mt-4 w-full rounded-3xl border-2 border-warn/40 bg-warn/10 p-4 text-left">
-            <div className="font-black text-warn">💾 Tijd voor een back-up</div>
-            <div className="text-sm text-mute">
-              {settings.lastBackup ? `Je laatste back-up is ${Math.floor(backupAge)} dagen oud.` : 'Je hebt nog geen back-up gemaakt.'} Tik hier.
-            </div>
-          </button>
-        )}
-
-        <SectionTitle>Welke training doe je vandaag?</SectionTitle>
-        <div className="flex flex-col gap-3">
-          {WORKOUTS.map((w) => {
-            const meta = WORKOUT_META[w.id]
+        {/* Andere training */}
+        <SectionTitle>Andere training</SectionTitle>
+        <div className="shadow-card overflow-hidden rounded-3xl bg-card">
+          {WORKOUTS.filter((w) => w.id !== rec || active).map((w, i) => {
             const doneDays = thisWeek.filter((s) => s.workout === w.id)
+            const last = done.find((s) => s.workout === w.id)?.date
             return (
               <button
                 key={w.id}
                 type="button"
                 onClick={() => start(w.id)}
-                className="shadow-card flex min-h-22 w-full items-center gap-3 overflow-hidden rounded-3xl bg-card p-3 text-left active:scale-[0.99]"
+                className={cx('flex min-h-16 w-full items-center gap-3 px-3 text-left active:bg-card2', i > 0 && 'border-t border-line')}
               >
-                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-3xl" style={{ background: meta.color }}>
-                  {meta.emoji}
+                <WorkoutTile id={w.id} size={40} radius={12} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lg font-black">{w.name}</span>
+                  <span className="block text-sm text-mute">{doneDays.length ? `✓ deze week (${fmtWeekday(doneDays[0].date)})` : ago(last)}</span>
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl font-black">{w.name}</span>
-                    {doneDays.map((s) => (
-                      <span key={s.id} className="rounded-lg bg-good/12 px-2 py-0.5 text-sm font-bold text-good">
-                        ✓ {fmtWeekday(s.date)}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="truncate text-sm text-mute">
-                    {activeSlots(w)
-                      .filter((s) => !s.exB && s.role !== 'backoff')
-                      .slice(0, 3)
-                      .map((s) => exerciseName(s.ex))
-                      .join(' · ')}
-                  </div>
-                </div>
-                <span className="text-3xl font-black" style={{ color: meta.color }}>
-                  ›
-                </span>
+                <ChevronRight size={20} className="text-mute" />
               </button>
             )
           })}
@@ -201,27 +244,20 @@ export function Home({
         {done.length > 0 && (
           <>
             <SectionTitle>Recent</SectionTitle>
-            <div className="flex flex-col gap-2">
-              {done.slice(0, 6).map((s) => {
+            <div className="shadow-card overflow-hidden rounded-3xl bg-card">
+              {done.slice(0, 5).map((s, i) => {
                 const sets = s.entries.reduce((a, e) => a + e.sets.filter((x) => x.done && x.kind === 'work').length, 0)
-                const meta = WORKOUT_META[s.workout]
                 return (
-                  <button key={s.id} type="button" onClick={() => onOpen(s.id!)} className="shadow-card flex min-h-14 items-center gap-3 rounded-2xl bg-card px-3 text-left active:bg-card2">
-                    <span className="h-8 w-1.5 rounded-full" style={{ background: meta.color }} />
+                  <button key={s.id} type="button" onClick={() => onOpen(s.id!)} className={cx('flex min-h-14 w-full items-center gap-3 px-3 text-left active:bg-card2', i > 0 && 'border-t border-line')}>
+                    <span className="h-8 w-1.5 rounded-full" style={{ background: WORKOUT_META[s.workout].color }} />
                     <span className="w-16 font-black">{WORKOUT_BY_ID[s.workout].name}</span>
                     <span className="flex-1 text-mute">{fmtDay(s.date)}</span>
-                    <span className="text-sm text-mute">
-                      {sets} sets{s.checkin?.light ? ' · licht' : ''}
-                    </span>
+                    <span className="text-sm text-mute">{sets} sets</span>
                   </button>
                 )
               })}
             </div>
           </>
-        )}
-
-        {done.length === 0 && !active && (
-          <p className="mt-6 text-center text-mute">Kies hierboven je eerste training. Je gegevens blijven op deze iPhone. 💪</p>
         )}
       </div>
 

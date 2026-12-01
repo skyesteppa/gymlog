@@ -12,10 +12,10 @@ export interface Phase {
 }
 
 export const PHASES: Record<PhaseKey, Phase> = {
-  intro: { key: 'intro', name: 'Instap', desc: '1 werkset minder per oefening, RIR 2–3, niet tot falen.' },
-  volume: { key: 'volume', name: 'Volledig volume', desc: 'Alle sets. Compounds op RIR 1–2.' },
-  overload: { key: 'overload', name: 'Overload', desc: 'Gewicht en reps opbouwen. Isolatie (*) mag op de laatste set naar 0 RIR.' },
-  deload: { key: 'deload', name: 'Deload', desc: 'Ongeveer de helft van de sets, 10–15% lichter, RIR 3–4.' },
+  intro: { key: 'intro', name: 'Instap', desc: 'Rustig opbouwen: 1 set minder, 2–3 reps in de tank.' },
+  volume: { key: 'volume', name: 'Volledig volume', desc: 'Alle sets, zwaar maar met 1–2 reps in de tank.' },
+  overload: { key: 'overload', name: 'Overload', desc: 'Meer gewicht of reps. Isolatie mag op de laatste set tot falen.' },
+  deload: { key: 'deload', name: 'Deload', desc: 'Herstelweek: helft van de sets, 10–15% lichter.' },
 }
 
 export function phaseOf(week: number): Phase {

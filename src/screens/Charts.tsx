@@ -57,7 +57,7 @@ export function Charts({ onOpen, onOpenSession, onReport }: { onOpen: (r: Exerci
 
   return (
     <div className="pb-48">
-      <HeroHeader title="Voortgang 📈">
+      <HeroHeader title="Voortgang">
         <div className="mt-3 grid grid-cols-3 gap-2">
           {[
             { v: sessions.length, l: 'trainingen' },

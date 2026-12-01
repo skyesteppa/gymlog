@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { fmtSet } from '../components/SetRow'
 import { BackButton, Card, cx, ScreenHeader, SectionTitle } from '../components/ui'
 import { MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
-import { WORKOUT_BY_ID, WORKOUT_META } from '../data/program'
+import { WORKOUT_BY_ID } from '../data/program'
 import { db } from '../db'
 import { addDays, fmtShort, fmtWeekday, mondayOf, parseISO, toISO } from '../lib/dates'
 import { fmt1, fmtNum, fmtSigned } from '../lib/format'
@@ -51,7 +51,7 @@ export function Report({ monday, onBack }: { monday: string; onBack: () => void 
 
   return (
     <div className="pb-48">
-      <ScreenHeader title="📊 Weekrapport" sub={`${fmtShort(r.from)} – ${fmtShort(r.to)}`} left={<BackButton onClick={onBack} />} />
+      <ScreenHeader title="Weekrapport" sub={`${fmtShort(r.from)} – ${fmtShort(r.to)}`} left={<BackButton onClick={onBack} />} />
       <div className="flex items-center justify-between gap-2 px-4 pt-3">
         <button type="button" className="h-11 rounded-xl bg-card2 px-4 font-bold" onClick={() => setFrom(toISO(addDays(parseISO(from), -7)))}>
           ‹ Vorige
@@ -74,7 +74,7 @@ export function Report({ monday, onBack }: { monday: string; onBack: () => void 
           <div className="mt-3 flex flex-wrap gap-1.5">
             {r.sessions.map((s) => (
               <span key={s.id} className="rounded-lg bg-white/20 px-2 py-1 text-sm font-bold">
-                {WORKOUT_META[s.workout].emoji} {WORKOUT_BY_ID[s.workout].name} · {fmtWeekday(s.date)}
+                {WORKOUT_BY_ID[s.workout].name} · {fmtWeekday(s.date)}
               </span>
             ))}
           </div>

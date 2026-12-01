@@ -3,7 +3,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { SUPABASE_KEY, SUPABASE_URL } from '../cloud-config'
 import { exerciseName, modeOf } from '../data/exercises'
-import { WORKOUT_BY_ID, WORKOUT_META, type WorkoutId } from '../data/program'
+import { WORKOUT_BY_ID, type WorkoutId } from '../data/program'
 import { db, type Session } from '../db'
 import { fmtNum } from './format'
 import { workSets } from './progression'
@@ -236,5 +236,5 @@ export async function flushOutbox(): Promise<number> {
 }
 
 export function workoutLabel(p: WorkoutPayload): string {
-  return `${WORKOUT_META[p.workout]?.emoji ?? '🏋️'} ${WORKOUT_BY_ID[p.workout]?.name ?? p.workout}`
+  return WORKOUT_BY_ID[p.workout]?.name ?? p.workout
 }
