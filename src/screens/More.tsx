@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Btn, Card, cx, SectionTitle, Sheet, Stepper, Toggle } from '../components/ui'
+import { EQUIP_LABEL, EXERCISE_LIST, EXERCISES } from '../data/exercises'
+import { anchorForWeek, cycleInfo } from '../lib/cycle'
+import { todayISO } from '../lib/dates'
+import { describeBackup, parseBackup, prepareBackupFile, restoreBackup, shareBackupFile } from '../lib/backup'
+import { fmtNum } from '../lib/format'
+import { incrementFor, setSetting, type Settings } from '../lib/settings'
+import { beep, unlockAudio } from '../lib/sound'
+
+const dateTimeFmt = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+export function More({ settings, backupRef }: { settings: Settings; backupRef?: RefObject<HTMLDivElement | null> }) {
+  const info = cycleInfo(settings.cycleAnchor ?? todayISO())
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [editEx, setEditEx] = useState<string | null>(null)
+  const [storage, setStorage] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const standalone = typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone)
+
+  useEffect(() => {
+    void navigator.storage?.estimate?.().then((e) => {
+      if (e.usage != null) setStorage(`${fmtNum(Math.round((e.usage / 1024 / 1024) * 10) / 10)} MB gebruikt`)
+    })
+  }, [])
+
+  const makeBackup = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      setFile(await prepareBackupFile())
+    } catch (e) {
+      setMsg(`Back-up maken mislukt: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const share = async () => {
+    if (!file) return
+    const ok = await shareBackupFile(file)
+    if (ok) {
+      await setSetting('lastBackup', Date.now())
+      setMsg('Back-up bewaard. Tip: kies "Bewaar in Bestanden" en zet hem in iCloud Drive.')
+      setFile(null)
+    }
+  }
+
+  const importFile = async (f: File) => {
+    setMsg(null)
+    try {
+      const data = parseBackup(await f.text())
+      const when = dateTimeFmt.format(new Date(data.exportedAt))
+      if (!window.confirm(`Back-up van ${when}\n${describeBackup(data)}\n\nDit VERVANGT alle huidige gegevens op deze iPhone. Doorgaan?`)) return
+      setBusy(true)
+      await restoreBackup(data)
+      setMsg(`Back-up teruggezet: ${describeBackup(data)}.`)
+    } catch (e) {
+      setMsg((e as Error).message)
+    } finally {
+      setBusy(false)
+      if (fileInput.current) fileInput.current.value = ''
+    }
+  }
+
+  return (
+    <div className="pt-safe px-4 pb-48">
+      <h1 className="mt-2 text-3xl font-black">Meer</h1>
+
+      {!standalone && (
+        <Card className="mt-4 border border-info/40">
+          <div className="font-bold text-info">Zet Gymlog op je beginscherm</div>
+          <p className="mt-1 text-sm text-mute">
+            In Safari: tik op de deelknop (vierkant met pijl omhoog) → "Zet op beginscherm". Dan opent de app zonder Safari-balk en werkt hij offline.
+          </p>
+        </Card>
+      )}
+
+      <SectionTitle>Cyclus</SectionTitle>
+      <Card>
+        <p className="mb-3 text-mute">
+          Nu: cyclus {info.cycle}, week {info.week} ({info.phase.name}). Elke maandag schuift de week op; na week 8 start een nieuwe cyclus.
+        </p>
+        <div className="grid grid-cols-8 gap-1.5">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((w) => (
+            <button
+              key={w}
+              type="button"
+              className={cx('h-12 rounded-xl text-lg font-bold', w === info.week ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink')}
+              onClick={() => {
+                if (w !== info.week && window.confirm(`Huidige week op ${w} zetten?`)) void setSetting('cycleAnchor', anchorForWeek(w))
+              }}
+            >
+              {w}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <div ref={backupRef} />
+      <SectionTitle>Back-up</SectionTitle>
+      <Card>
+        <p className="mb-3 text-mute">
+          {settings.lastBackup ? `Laatste back-up: ${dateTimeFmt.format(new Date(settings.lastBackup))}.` : 'Nog geen back-up gemaakt.'} Je
+          gegevens staan alleen op deze iPhone: maak geregeld een back-up.
+        </p>
+        {!file ? (
+          <Btn variant="primary" className="w-full" disabled={busy} onClick={makeBackup}>
+            {busy ? 'Bezig…' : 'Exporteer back-up'}
+          </Btn>
+        ) : (
+          <Btn variant="primary" className="w-full" onClick={share}>
+            Bewaar / deel bestand ({fmtNum(Math.round((file.size / 1024 / 1024) * 10) / 10)} MB)
+          </Btn>
+        )}
+        <Btn className="mt-2 w-full" disabled={busy} onClick={() => fileInput.current?.click()}>
+          Importeer back-up
+        </Btn>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) void importFile(f)
+          }}
+        />
+        {msg && <p className="mt-3 text-sm text-ink">{msg}</p>}
+      </Card>
+
+      <SectionTitle>Training</SectionTitle>
+      <Card className="flex flex-col gap-1">
+        <Toggle
+          checked={settings.keepAwake}
+          onChange={(v) => void setSetting('keepAwake', v)}
+          label="Scherm aan houden"
+          sub="Tijdens een training gaat het scherm niet op slot, zodat de timer kan piepen."
+        />
+        <Toggle checked={settings.sound} onChange={(v) => void setSetting('sound', v)} label="Geluid bij einde rust" />
+        <Btn
+          className="mb-2"
+          onClick={() => {
+            unlockAudio()
+            setTimeout(beep, 50)
+          }}
+        >
+          Test geluid
+        </Btn>
+        <Toggle
+          checked={settings.pullupAssist}
+          onChange={(v) => void setSetting('pullupAssist', v)}
+          label="Pull-up standaard assisted"
+          sub="Uit = verzwaard. Per training te wisselen."
+        />
+        <div className="mt-2">
+          <div className="mb-1 font-semibold">Back-offs lichter dan topset (%)</div>
+          <Stepper value={settings.backoffPct} step={2.5} min={5} max={10} big={false} onChange={(v) => void setSetting('backoffPct', v ?? 7.5)} />
+        </div>
+      </Card>
+
+      <SectionTitle>Oefeningen: stapgrootte en startgewicht</SectionTitle>
+      <div className="flex flex-col gap-1.5">
+        {EXERCISE_LIST.filter((e) => e.equip !== 'bodyweight' && e.equip !== 'time').map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            className="flex min-h-14 items-center justify-between gap-2 rounded-xl bg-card px-4 text-left active:bg-card2"
+            onClick={() => setEditEx(e.id)}
+          >
+            <span className="font-semibold">{e.name}</span>
+            <span className="shrink-0 text-sm text-mute">
+              +{fmtNum(incrementFor(settings, e.id, e.canAssist ? true : undefined))} kg
+              {settings.startWeights[e.id] != null && ` · start ${fmtNum(settings.startWeights[e.id])}`}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <p className="mt-6 text-center text-sm text-mute">
+        Gymlog 1.0 · alles staat lokaal op dit toestel{storage ? ` · ${storage}` : ''}
+      </p>
+
+      <Sheet open={!!editEx} title={editEx ? EXERCISES[editEx].name : ''} onClose={() => setEditEx(null)}>
+        {editEx && (
+          <div className="flex flex-col gap-4">
+            <div>
+              <div className="mb-1 font-semibold">
+                Stapgrootte (kg) · {EQUIP_LABEL[EXERCISES[editEx].equip]}
+                {EXERCISES[editEx].canAssist ? ' (assistentie)' : ''}
+              </div>
+              <Stepper
+                value={incrementFor(settings, editEx, EXERCISES[editEx].canAssist ? true : undefined)}
+                step={0.5}
+                min={0.5}
+                max={20}
+                onChange={(v) => void setSetting('increments', { ...settings.increments, [editEx]: v ?? 2.5 })}
+              />
+            </div>
+            <div>
+              <div className="mb-1 font-semibold">Startgewicht (kg){EXERCISES[editEx].canAssist ? ' – assistentie' : ''}</div>
+              <Stepper
+                value={settings.startWeights[editEx] ?? null}
+                step={incrementFor(settings, editEx, EXERCISES[editEx].canAssist ? true : undefined)}
+                onChange={(v) => {
+                  const next = { ...settings.startWeights }
+                  if (v == null) delete next[editEx]
+                  else next[editEx] = v
+                  void setSetting('startWeights', next)
+                }}
+              />
+              <p className="mt-1 text-sm text-mute">Wordt alleen gebruikt als er nog geen vorige keer is.</p>
+            </div>
+          </div>
+        )}
+      </Sheet>
+    </div>
+  )
+}

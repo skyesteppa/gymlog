@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0b0d10;
+  --color-card: #15181d;
+  --color-card2: #1f242b;
+  --color-line: #2b313a;
+  --color-ink: #f3f5f7;
+  --color-mute: #9aa4af;
+  --color-acc: #b8f53d;
+  --color-acc-ink: #0b0d10;
+  --color-warn: #ffb547;
+  --color-bad: #ff6b6b;
+  --color-info: #6cb8ff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  overscroll-behavior-y: none;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px; /* voorkomt inzoomen op iOS */
+}
+}
+
+/* Veilige zones (notch en home-balk) */
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 12px);
+}
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 10px);
+}
+.bottom-safe {
+  bottom: env(safe-area-inset-bottom);
+}
+
+@keyframes flash {
+  0%,
+  100% {
+    background-color: var(--color-acc);
+  }
+  50% {
+    background-color: #e9ffb8;
+  }
+}
+.animate-flash {
+  animation: flash 0.8s ease-in-out infinite;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.animate-sheet {
+  animation: sheet-up 0.22s ease-out;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

@@ -1,0 +1,529 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SetRow, fmtSet } from '../components/SetRow'
+import { SwapSheet } from '../components/SwapSheet'
+import { Btn, Chip, cx, ScreenHeader, Sheet } from '../components/ui'
+import { EXERCISES, exerciseName, modeOf } from '../data/exercises'
+import { SLOT_BY_ID, WORKOUT_BY_ID, supersetPartner, type Slot } from '../data/program'
+import { db, type Entry, type LoggedSet, type Session } from '../db'
+import { exerciseForWeek, phaseOf } from '../lib/cycle'
+import { fmtDay } from '../lib/dates'
+import { fmtNum, fmtRange, fmtRest } from '../lib/format'
+import { backoffWeight, warmupSets, workSets } from '../lib/progression'
+import { adviceFor, buildEntry, buildSets, historyFor, loadDoneSessions } from '../lib/session'
+import { incrementFor, type Settings } from '../lib/settings'
+import { unlockAudio } from '../lib/sound'
+import { startTimer, stopTimer } from '../lib/timer'
+import { useWakeLock } from '../lib/wakelock'
+
+type Focus = { e: number; s: number } | null
+
+function firstUndoneIn(entry: Entry): number | null {
+  const i = entry.sets.findIndex((s) => !s.done)
+  return i === -1 ? null : i
+}
+
+function firstUndone(session: Session, from = 0): Focus {
+  const n = session.entries.length
+  for (let k = 0; k < n; k++) {
+    const e = (from + k) % n
+    const s = firstUndoneIn(session.entries[e])
+    if (s != null) return { e, s }
+  }
+  return null
+}
+
+function partnerIndex(session: Session, ei: number): number | null {
+  const slot = SLOT_BY_ID[session.entries[ei].slotId]
+  const p = supersetPartner(WORKOUT_BY_ID[session.workout], slot)
+  if (!p) return null
+  const idx = session.entries.findIndex((x) => x.slotId === p.id)
+  return idx === -1 ? null : idx
+}
+
+export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: Settings; onExit: () => void }) {
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const ref = useRef<Session | null>(null)
+  const [focus, setFocus] = useState<Focus>(null)
+  const [swapFor, setSwapFor] = useState<number | null>(null)
+  const [summary, setSummary] = useState(false)
+  const [, tick] = useState(0)
+  const allDone = useLiveQuery(loadDoneSessions, [])
+
+  useEffect(() => {
+    void db.sessions.get(id).then((s) => {
+      ref.current = s ?? null
+      setSession(s ?? null)
+      if (s && s.status === 'active') setFocus(firstUndone(s))
+    })
+  }, [id])
+
+  useEffect(() => {
+    const t = window.setInterval(() => tick((x) => x + 1), 30_000)
+    return () => window.clearInterval(t)
+  }, [])
+
+  useWakeLock(settings.keepAwake && session?.status === 'active')
+
+  // Eerdere trainingen (vóór deze) voor "vorige keer" en het advies
+  const others = useMemo(() => (allDone ?? []).filter((s) => session && s.id !== session.id && s.startedAt < session.startedAt), [allDone, session])
+
+  const update = useCallback((fn: (s: Session) => void) => {
+    const cur = ref.current
+    if (!cur) return
+    const next = structuredClone(cur)
+    fn(next)
+    ref.current = next
+    setSession(next)
+    void db.sessions.put(next)
+  }, [])
+
+  if (session === undefined) return <div className="p-6 text-mute">Laden…</div>
+  if (session === null)
+    return (
+      <div className="p-6">
+        <p className="mb-4">Deze training bestaat niet meer.</p>
+        <Btn onClick={onExit}>Terug</Btn>
+      </div>
+    )
+
+  const workout = WORKOUT_BY_ID[session.workout]
+  const phase = phaseOf(session.week)
+  const isActive = session.status === 'active'
+  const minutes = Math.round(((session.finishedAt ?? Date.now()) - session.startedAt) / 60_000)
+
+  const onCheck = (ei: number, si: number) => {
+    unlockAudio()
+    const before = ref.current!
+    const entry = before.entries[ei]
+    const set = entry.sets[si]
+    const slot = SLOT_BY_ID[entry.slotId]
+    update((n) => {
+      const e = n.entries[ei]
+      e.sets[si].done = true
+      e.sets[si].doneAt = Date.now()
+      // Topset afgevinkt → back-offs automatisch 5–10% lichter
+      if (slot.role === 'top' && set.kind === 'work' && set.weight != null) {
+        for (const be of n.entries) {
+          const bs = SLOT_BY_ID[be.slotId]
+          if (bs.topSlot === slot.id && be.exerciseId === e.exerciseId) {
+            const w = backoffWeight(set.weight, settings.backoffPct, incrementFor(settings, be.exerciseId, be.assist))
+            for (const x of be.sets) if (!x.done && x.kind === 'work') x.weight = w
+          }
+        }
+      }
+    })
+    const after = ref.current!
+    if (set.kind === 'warmup') {
+      setFocus(firstUndone(after, ei))
+      return
+    }
+    const pi = partnerIndex(after, ei)
+    // Superset: na A1 meteen naar A2, zonder pauze
+    if (slot.ss?.endsWith('1') && pi != null) {
+      const ps = firstUndoneIn(after.entries[pi])
+      if (ps != null) {
+        setFocus({ e: pi, s: ps })
+        return
+      }
+    }
+    const next = firstUndone(after, ei)
+    if (next) {
+      const restSlot: Slot = slot.rest[0] > 0 ? slot : pi != null ? SLOT_BY_ID[after.entries[pi].slotId] : slot
+      const label = slot.ss ? `Superset ${slot.ss[0]}` : exerciseName(entry.exerciseId)
+      startTimer(restSlot.rest[0] || 60, `Rust · ${label}`)
+    }
+    // Na A2: terug naar A1 voor de volgende ronde
+    if (slot.ss?.endsWith('2') && pi != null) {
+      const ps = firstUndoneIn(after.entries[pi])
+      if (ps != null) {
+        setFocus({ e: pi, s: ps })
+        return
+      }
+    }
+    setFocus(next)
+  }
+
+  const finish = () => {
+    const open = session.entries.reduce((a, e) => a + e.sets.filter((s) => !s.done && s.kind === 'work').length, 0)
+    if (open > 0 && !window.confirm(`Je hebt nog ${open} set(s) niet afgevinkt. Toch afronden? (Niet-afgevinkte sets tellen niet mee.)`)) return
+    update((n) => {
+      n.status = 'done'
+      n.finishedAt = Date.now()
+    })
+    stopTimer()
+    setFocus(null)
+    setSummary(true)
+  }
+
+  const remove = async () => {
+    if (!window.confirm('Deze training volledig verwijderen? Dit kan niet ongedaan gemaakt worden.')) return
+    await db.sessions.delete(session.id!)
+    stopTimer()
+    onExit()
+  }
+
+  // Groepen: supersets samen tonen
+  const groups: number[][] = []
+  session.entries.forEach((e, i) => {
+    const slot = SLOT_BY_ID[e.slotId]
+    const prev = groups[groups.length - 1]
+    const prevSlot = prev ? SLOT_BY_ID[session.entries[prev[0]].slotId] : null
+    if (slot.ss?.endsWith('2') && prevSlot?.ss === `${slot.ss[0]}1`) prev.push(i)
+    else groups.push([i])
+  })
+
+  return (
+    <div className="pb-48">
+      <ScreenHeader
+        title={workout.name}
+        sub={`${isActive ? '' : fmtDay(session.date) + ' · '}Week ${session.week} · ${phase.name} · ${minutes} min`}
+        left={
+          <button type="button" aria-label="Terug" className="-ml-1 h-11 w-11 rounded-xl text-3xl text-mute active:bg-card2" onClick={onExit}>
+            ‹
+          </button>
+        }
+        right={
+          isActive ? (
+            <Btn variant="primary" onClick={finish}>
+              Afronden
+            </Btn>
+          ) : (
+            <Btn onClick={onExit}>Klaar</Btn>
+          )
+        }
+      />
+
+      {session.deload && (
+        <div className="mx-4 mt-3 rounded-xl bg-info/15 p-3 text-info">
+          Deload-week: minder sets, gewichten al 12,5% lager voorgevuld, RIR 3–4. Telt niet mee voor het advies.
+        </div>
+      )}
+      {!isActive && (
+        <div className="mx-4 mt-3 rounded-xl bg-card2 p-3 text-mute">Afgewerkte training – je kan nog aanpassen, alles wordt meteen bewaard.</div>
+      )}
+
+      <div className="flex flex-col gap-3 p-3">
+        {groups.map((g) => {
+          const slot0 = SLOT_BY_ID[session.entries[g[0]].slotId]
+          const cards = g.map((ei) => (
+            <ExerciseCard
+              key={ei}
+              ei={ei}
+              session={session}
+              others={others}
+              settings={settings}
+              focus={focus}
+              setFocus={setFocus}
+              update={update}
+              onCheck={onCheck}
+              onSwap={() => setSwapFor(ei)}
+              nested={g.length > 1}
+            />
+          ))
+          if (g.length === 1) return cards
+          return (
+            <div key={`g${g[0]}`} className="rounded-3xl border-2 border-info/40 p-1.5">
+              <div className="px-3 pt-2 pb-2 text-sm font-bold text-info">
+                SUPERSET {slot0.ss?.[0]} · {slot0.ss?.[0]}1 → {slot0.ss?.[0]}2 zonder pauze, dan rust
+              </div>
+              <div className="flex flex-col gap-2">{cards}</div>
+            </div>
+          )
+        })}
+
+        <div className="rounded-2xl bg-card p-4">
+          <label className="mb-2 block text-sm font-bold tracking-wider text-mute uppercase" htmlFor="note">
+            Notities
+          </label>
+          <textarea
+            id="note"
+            rows={3}
+            className="w-full rounded-xl bg-bg p-3 text-ink outline-none focus:ring-2 focus:ring-acc"
+            placeholder="Bv. pijn, slaap, energie…"
+            value={session.note}
+            onChange={(e) => {
+              const v = e.target.value
+              update((n) => {
+                n.note = v
+              })
+            }}
+          />
+        </div>
+
+        {isActive && (
+          <Btn variant="primary" className="h-16 text-xl" onClick={finish}>
+            Training afronden
+          </Btn>
+        )}
+        <Btn variant="danger" onClick={remove}>
+          Training verwijderen
+        </Btn>
+      </div>
+
+      <SwapSheet
+        slot={swapFor != null ? SLOT_BY_ID[session.entries[swapFor].slotId] : null}
+        current={swapFor != null ? session.entries[swapFor].exerciseId : ''}
+        onClose={() => setSwapFor(null)}
+        onPick={(exId) => {
+          const ei = swapFor!
+          const doneCount = session.entries[ei].sets.filter((s) => s.done).length
+          if (doneCount > 0 && !window.confirm(`Je hebt al ${doneCount} set(s) afgevinkt voor deze oefening. Die vervallen bij een wissel. Doorgaan?`)) return
+          update((n) => {
+            const old = n.entries[ei]
+            const slot = SLOT_BY_ID[old.slotId]
+            n.entries[ei] = buildEntry(slot, exId, old.target, others, settings, n.deload)
+          })
+          setSwapFor(null)
+          setFocus({ e: ei, s: 0 })
+        }}
+      />
+
+      <Sheet open={summary} title="Goed gedaan! 💪" onClose={onExit}>
+        <p className="mb-3 text-mute">Advies voor volgende keer:</p>
+        <div className="mb-4 flex flex-col gap-2">
+          {session.entries
+            .filter((e) => workSets(e.sets).length)
+            .map((e, i) => {
+              const slot = SLOT_BY_ID[e.slotId]
+              const adv = adviceFor(e, others, settings, { includeCurrent: session })
+              return (
+                <div key={i} className="rounded-xl bg-card2 p-3">
+                  <div className="font-semibold">{exerciseName(e.exerciseId)}</div>
+                  <div className={cx('text-lg', adv.kind === 'increase' ? 'text-acc' : adv.kind === 'decrease' ? 'text-warn' : 'text-ink')}>
+                    {slot.role === 'backoff' ? `Back-offs volgen je topset (−${fmtNum(settings.backoffPct)}%)` : session.deload ? 'Deload: geen advies' : `Volgende keer: ${adv.text}`}
+                  </div>
+                </div>
+              )
+            })}
+        </div>
+        <Btn variant="primary" className="w-full" onClick={onExit}>
+          Terug naar start
+        </Btn>
+      </Sheet>
+    </div>
+  )
+}
+
+function ExerciseCard({
+  ei,
+  session,
+  others,
+  settings,
+  focus,
+  setFocus,
+  update,
+  onCheck,
+  onSwap,
+  nested,
+}: {
+  ei: number
+  session: Session
+  others: Session[]
+  settings: Settings
+  focus: Focus
+  setFocus: (f: Focus) => void
+  update: (fn: (s: Session) => void) => void
+  onCheck: (ei: number, si: number) => void
+  onSwap: () => void
+  nested: boolean
+}) {
+  const entry = session.entries[ei]
+  const slot = SLOT_BY_ID[entry.slotId]
+  const ex = EXERCISES[entry.exerciseId]
+  const mode = modeOf(entry.exerciseId, entry.assist)
+  const inc = incrementFor(settings, entry.exerciseId, entry.assist)
+  const t = entry.target
+  const planned = exerciseForWeek(slot, session.week)
+  const swapped = entry.exerciseId !== planned
+  const isActive = session.status === 'active'
+  const [showTip, setShowTip] = useState(false)
+
+  const prev = historyFor(others, entry.exerciseId, entry.slotId, { includeDeload: true }).filter(
+    (h) => modeOf(h.entry.exerciseId, h.entry.assist) === mode,
+  )[0]
+  const prevSets = prev ? workSets(prev.entry.sets) : []
+  const allWorkDone = entry.sets.filter((s) => s.kind === 'work').every((s) => s.done) && workSets(entry.sets).length > 0
+
+  const advice = slot.role === 'backoff' ? null : adviceFor(entry, others, settings)
+  const nextAdvice = allWorkDone && slot.role !== 'backoff' && !session.deload ? adviceFor(entry, others, settings, { includeCurrent: session }) : null
+
+  // Back-off: gewicht volgt de topset van vandaag
+  let backoffText: string | null = null
+  if (slot.role === 'backoff' && slot.topSlot) {
+    const top = session.entries.find((e) => e.slotId === slot.topSlot)
+    const topSet = top?.sets.find((s) => s.kind === 'work')
+    if (topSet?.weight != null) {
+      backoffText = `Back-offs: ${fmtNum(backoffWeight(topSet.weight, settings.backoffPct, inc))} kg (${fmtNum(settings.backoffPct)}% onder je topset)`
+    }
+  }
+
+  const workIdx = entry.sets.map((s, i) => (s.kind === 'work' ? i : -1)).filter((i) => i >= 0)
+  const lastWorkIdx = workIdx[workIdx.length - 1]
+  const hasWarmups = entry.sets.some((s) => s.kind === 'warmup')
+  const firstWork = entry.sets.find((s) => s.kind === 'work')
+  const anyWorkDone = entry.sets.some((s) => s.kind === 'work' && s.done)
+
+  const setPatch = (si: number, patch: Partial<LoggedSet>) =>
+    update((n) => {
+      Object.assign(n.entries[ei].sets[si], patch)
+    })
+
+  const applyAdvice = () => {
+    if (advice?.weight == null) return
+    update((n) => {
+      for (const s of n.entries[ei].sets) if (s.kind === 'work' && !s.done) s.weight = advice.weight
+    })
+  }
+
+  let warmN = 0
+  let workN = 0
+
+  return (
+    <div className={cx('rounded-2xl bg-card p-3', nested && 'rounded-[1.25rem]')}>
+      <div className="mb-2 flex items-start gap-2 px-1">
+        {slot.ss && <span className="mt-0.5 rounded-lg bg-info/20 px-2 py-0.5 text-base font-black text-info">{slot.ss}</span>}
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xl leading-tight font-bold">{exerciseName(entry.exerciseId)}</h3>
+          {swapped && <div className="text-sm text-warn">Gewisseld (schema: {exerciseName(planned)})</div>}
+          {slot.note && <div className="text-sm font-semibold text-warn">{slot.note}</div>}
+        </div>
+      </div>
+
+      <div className="mb-2 flex flex-wrap gap-1.5 px-1">
+        {slot.role === 'top' && <Chip tone="acc">Topset</Chip>}
+        {slot.role === 'backoff' && <Chip tone="acc">Back-offs</Chip>}
+        <Chip>
+          {t.sets} × {fmtRange(t.repMin, t.repMax)}
+          {t.unit === 'sec' ? ' s' : ''}
+          {t.perSide ? ' /kant' : ''}
+        </Chip>
+        {t.rirMin != null && (
+          <Chip>
+            RIR {fmtRange(t.rirMin, t.rirMax)}
+            {t.star ? ' · 0*' : ''}
+          </Chip>
+        )}
+        <Chip>{slot.rest[0] === 0 ? 'direct door' : `rust ${fmtRest(slot.rest)}`}</Chip>
+        {slot.exB && <Chip tone="info">acc. {session.week >= 5 ? 'B' : 'A'}</Chip>}
+      </div>
+
+      {ex && (
+        <button type="button" className="mb-2 w-full px-1 text-left text-sm text-mute" onClick={() => setShowTip((v) => !v)}>
+          {showTip ? <span className="text-ink">💡 {ex.tip}</span> : '💡 Techniektip tonen'}
+        </button>
+      )}
+
+      <div className="mb-2 rounded-xl bg-bg/60 px-3 py-2 text-sm">
+        {prev ? (
+          <>
+            <span className="text-mute">Vorige keer ({fmtDay(prev.session.date)}{prev.session.deload ? ', deload' : ''}): </span>
+            <span className="font-semibold">{prevSets.map((s) => fmtSet(s, mode).replace(' kg', '').replace(' assist.', '')).join(' · ')}</span>
+            {prevSets.some((s) => s.rir != null) && <span className="text-mute"> · RIR {prevSets.map((s) => s.rir ?? '–').join('/')}</span>}
+          </>
+        ) : (
+          <span className="text-mute">Nog geen vorige keer.</span>
+        )}
+      </div>
+
+      {isActive && !allWorkDone && (backoffText || advice) && (
+        <div className="mb-2 flex items-center gap-2 rounded-xl bg-acc/10 px-3 py-2">
+          <div className={cx('flex-1 text-base font-semibold', advice?.kind === 'decrease' ? 'text-warn' : 'text-acc')}>
+            {backoffText ?? (session.deload ? 'Deload: gewicht al lager voorgevuld' : `Advies: ${advice!.text}`)}
+          </div>
+          {!backoffText && !session.deload && advice?.weight != null && (advice.kind === 'increase' || advice.kind === 'decrease') && firstWork?.weight !== advice.weight && (
+            <button type="button" className="h-11 shrink-0 rounded-lg bg-acc px-3 font-bold text-acc-ink" onClick={applyAdvice}>
+              Toepassen
+            </button>
+          )}
+        </div>
+      )}
+      {nextAdvice && (
+        <div className={cx('mb-2 rounded-xl px-3 py-2 font-semibold', nextAdvice.kind === 'decrease' ? 'bg-warn/10 text-warn' : 'bg-acc/10 text-acc')}>
+          Volgende keer: {nextAdvice.text}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2">
+        {entry.sets.map((s, si) => {
+          const label = s.kind === 'warmup' ? `W${++warmN}` : `${++workN}`
+          return (
+            <SetRow
+              key={si}
+              set={s}
+              label={label}
+              mode={mode}
+              equip={ex?.equip ?? 'machine'}
+              inc={inc}
+              target={t}
+              focused={focus?.e === ei && focus.s === si}
+              isLastWork={si === lastWorkIdx}
+              onFocus={() => setFocus({ e: ei, s: si })}
+              onChange={(p) => setPatch(si, p)}
+              onCheck={() => onCheck(ei, si)}
+              onUncheck={() => setPatch(si, { done: false, doneAt: undefined })}
+              onRemove={
+                entry.sets.length > 1
+                  ? () => {
+                      update((n) => {
+                        n.entries[ei].sets.splice(si, 1)
+                      })
+                      setFocus(null)
+                    }
+                  : undefined
+              }
+            />
+          )
+        })}
+      </div>
+
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <Btn className="px-2" onClick={onSwap}>
+          ⇄ Wissel
+        </Btn>
+        <Btn
+          className="px-2"
+          disabled={hasWarmups || !(mode === 'weight') || firstWork?.weight == null}
+          onClick={() =>
+            update((n) => {
+              n.entries[ei].sets.unshift(...warmupSets(firstWork!.weight!, inc))
+            })
+          }
+        >
+          Opwarmen
+        </Btn>
+        <Btn
+          className="px-2"
+          onClick={() => {
+            update((n) => {
+              const sets = n.entries[ei].sets
+              const last = [...sets].reverse().find((x) => x.kind === 'work')
+              sets.push({ kind: 'work', weight: last?.weight ?? null, reps: last?.reps ?? null, rir: null, done: false })
+            })
+            setFocus({ e: ei, s: entry.sets.length })
+          }}
+        >
+          + Set
+        </Btn>
+      </div>
+
+      {ex?.canAssist && !anyWorkDone && (
+        <button
+          type="button"
+          className="mt-2 min-h-11 w-full rounded-xl border border-line text-base font-semibold text-mute"
+          onClick={() =>
+            update((n) => {
+              const e = n.entries[ei]
+              const assist = !e.assist
+              const hist = historyFor(others, e.exerciseId, e.slotId)
+              e.assist = assist
+              e.sets = buildSets(e.target, e.exerciseId, assist, hist, settings, n.deload)
+            })
+          }
+        >
+          {entry.assist ? 'Nu: assisted → wissel naar verzwaard' : 'Nu: verzwaard → wissel naar assisted'}
+        </button>
+      )}
+    </div>
+  )
+}
