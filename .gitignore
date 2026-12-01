@@ -4,3 +4,4 @@ dev-dist
 *.log
 .DS_Store
 .claude/settings.local.json
+supabase/.vapid-private.txt

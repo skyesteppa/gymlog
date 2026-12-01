@@ -12,7 +12,7 @@ import { prIndex } from './session'
 export const cloudReady = !!(SUPABASE_URL && SUPABASE_KEY)
 
 let client: SupabaseClient | null = null
-function sb(): SupabaseClient {
+export function sb(): SupabaseClient {
   if (!cloudReady) throw new Error('De groep is nog niet ingesteld.')
   if (!client) client = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } })
   return client
@@ -22,6 +22,22 @@ export interface Profile {
   id: string
   name: string
   emoji: string
+  joined_at?: string
+}
+export interface LiveStatus {
+  user_id: string
+  workout: string
+  sets_done: number
+  sets_total: number
+  duo: string | null
+  updated_at: string
+}
+export type PokeKind = 'cheer' | 'nudge' | 'spot'
+export interface Poke {
+  id: number
+  from_user: string
+  kind: PokeKind
+  created_at: string
 }
 export interface Group {
   id: string
@@ -38,6 +54,8 @@ export interface WorkoutPayload {
   light: boolean
   deload: boolean
   prs: string[]
+  /** Samen getraind met (naam) */
+  duo?: string
 }
 export interface Activity {
   id: number
@@ -143,6 +161,8 @@ export interface GroupData {
   members: Profile[]
   activities: Activity[]
   reactions: Reaction[]
+  /** Wie er nu traint (laatste 90 minuten bijgewerkt) */
+  live: LiveStatus[]
 }
 
 /** Alles voor het groepsscherm. null = je bent (niet meer) lid van deze groep. */
@@ -152,19 +172,31 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
   const g = await s.from('groups').select('id,name,code,monthly_goal').eq('id', groupId).maybeSingle()
   if (g.error) throw nice(g.error)
   if (!g.data) return null
-  const m = await s.from('group_members').select('user_id').eq('group_id', groupId)
+  const m = await s.from('group_members').select('user_id,joined_at').eq('group_id', groupId)
   if (m.error) throw nice(m.error)
   const ids = (m.data ?? []).map((x) => x.user_id as string)
-  const [p, a] = await Promise.all([
+  const joined = new Map((m.data ?? []).map((x) => [x.user_id as string, x.joined_at as string]))
+  const since = new Date(Date.now() - 90 * 60_000).toISOString()
+  const [p, a, l] = await Promise.all([
     s.from('profiles').select('id,name,emoji').in('id', ids),
     s.from('activities').select('id,user_id,kind,payload,created_at').in('user_id', ids).order('created_at', { ascending: false }).limit(400),
+    s.from('live_status').select('user_id,workout,sets_done,sets_total,duo,updated_at').in('user_id', ids).gte('updated_at', since),
   ])
   if (p.error) throw nice(p.error)
   if (a.error) throw nice(a.error)
   const acts = (a.data ?? []) as Activity[]
   const r = acts.length ? await s.from('reactions').select('activity_id,user_id,emoji').in('activity_id', acts.map((x) => x.id)) : { data: [], error: null }
   if (r.error) throw nice(r.error)
-  return { me, group: g.data as Group, members: (p.data ?? []) as Profile[], activities: acts, reactions: (r.data ?? []) as Reaction[] }
+  const members = ((p.data ?? []) as Profile[]).map((x) => ({ ...x, joined_at: joined.get(x.id) }))
+  return {
+    me,
+    group: g.data as Group,
+    members,
+    activities: acts,
+    reactions: (r.data ?? []) as Reaction[],
+    // Live-status is optioneel: bestaat de tabel nog niet, dan gewoon leeg
+    live: l.error ? [] : ((l.data ?? []) as LiveStatus[]),
+  }
 }
 
 export async function toggleReaction(activityId: number, emoji: string, on: boolean): Promise<void> {
@@ -198,6 +230,7 @@ export function workoutPayload(s: Session, before: Session[]): WorkoutPayload {
     light: !!s.checkin?.light,
     deload: s.deload,
     prs: prs.slice(0, 5),
+    ...(s.duo ? { duo: s.duo.partner } : {}),
   }
 }
 
@@ -237,4 +270,71 @@ export async function flushOutbox(): Promise<number> {
 
 export function workoutLabel(p: WorkoutPayload): string {
   return WORKOUT_BY_ID[p.workout]?.name ?? p.workout
+}
+
+// ---------- Nu in de gym ----------
+
+let lastLive = 0
+let pendingLive: number | undefined
+/**
+ * Laat je groep zien dat je traint. Hoogstens om de 20 s (spaart je bereik), maar de laatste stand
+ * wordt altijd nog verstuurd zodra de 20 s om zijn. Stil bij geen internet.
+ */
+export async function setLive(workout: string, done: number, total: number, duo: string | null, force = false): Promise<void> {
+  if (!cloudReady || !navigator.onLine) return
+  window.clearTimeout(pendingLive)
+  const wait = 20_000 - (Date.now() - lastLive)
+  if (!force && wait > 0) {
+    pendingLive = window.setTimeout(() => void setLive(workout, done, total, duo, true), wait)
+    return
+  }
+  lastLive = Date.now()
+  try {
+    const uid = await ensureUser()
+    await sb().from('live_status').upsert({ user_id: uid, workout, sets_done: done, sets_total: total, duo, updated_at: new Date().toISOString() })
+  } catch {
+    /* niet erg */
+  }
+}
+
+export async function clearLive(): Promise<void> {
+  window.clearTimeout(pendingLive)
+  if (!cloudReady || !navigator.onLine) return
+  try {
+    const uid = await ensureUser()
+    await sb().from('live_status').delete().eq('user_id', uid)
+  } catch {
+    /* niet erg */
+  }
+}
+
+// ---------- Aanmoedigen, porren, spotter ----------
+
+export async function sendPoke(to: string, kind: PokeKind): Promise<void> {
+  await ensureUser()
+  const { error } = await sb().from('pokes').insert({ to_user: to, kind })
+  if (error) throw nice(error)
+}
+
+/** Haal nieuwe aanmoedigingen/porren op en markeer ze als gezien. */
+export async function takePokes(): Promise<(Poke & { name: string })[]> {
+  if (!cloudReady || !navigator.onLine) return []
+  try {
+    const uid = await ensureUser()
+    const { data, error } = await sb().from('pokes').select('id,from_user,kind,created_at').eq('to_user', uid).eq('seen', false).order('created_at').limit(10)
+    if (error || !data?.length) return []
+    await sb().from('pokes').update({ seen: true }).in('id', data.map((p) => p.id))
+    const ids = [...new Set(data.map((p) => p.from_user as string))]
+    const prof = await sb().from('profiles').select('id,name').in('id', ids)
+    const names = new Map((prof.data ?? []).map((p) => [p.id as string, p.name as string]))
+    return (data as Poke[]).map((p) => ({ ...p, name: names.get(p.from_user) ?? 'Iemand' }))
+  } catch {
+    return []
+  }
+}
+
+export function pokeText(kind: PokeKind, name: string): string {
+  if (kind === 'cheer') return `${name} moedigt je aan! 🔥`
+  if (kind === 'nudge') return `${name} port je: tijd voor een training! 👉`
+  return `${name} heeft een spotter nodig!`
 }

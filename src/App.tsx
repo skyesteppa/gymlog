@@ -4,7 +4,8 @@ import { RestTimer } from './components/RestTimer'
 import { ToastView } from './components/ToastView'
 import { cx } from './components/ui'
 import { setProgram } from './data/program'
-import { cloudReady, flushOutbox } from './lib/cloud'
+import { cloudReady, flushOutbox, pokeText, takePokes } from './lib/cloud'
+import { showToast } from './lib/toast'
 import { Group } from './screens/Group'
 import { useSettings } from './lib/settings'
 import { unlockAudio } from './lib/sound'
@@ -68,6 +69,24 @@ export default function App() {
       document.removeEventListener('visibilitychange', h)
     }
   }, [])
+
+  // Aanmoedigingen en porren van je groep tonen (bij openen en elke 30 s)
+  const groupId = settings?.groupId
+  useEffect(() => {
+    if (!cloudReady || !groupId) return
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return
+      const pokes = await takePokes()
+      pokes.forEach((p, i) => window.setTimeout(() => showToast(pokeText(p.kind, p.name), p.kind === 'cheer' ? 'gold' : 'info', 3500), i * 3700))
+    }
+    void check()
+    const t = window.setInterval(() => void check(), 30_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      window.clearInterval(t)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [groupId])
 
   // Geluid vrijgeven bij de eerste tik (iOS-vereiste)
   useEffect(() => {

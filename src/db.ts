@@ -53,7 +53,7 @@ export interface Session {
   /** Check-in vóór de training */
   checkin?: Checkin
   /** Samen getraind met (naam van je maatje) */
-  duo?: { partner: string }
+  duo?: { partner: string; code?: string }
 }
 
 export interface Checkin {

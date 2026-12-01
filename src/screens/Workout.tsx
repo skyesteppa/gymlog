@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Flame, Info, List, Minus, NotebookPen, Plus, Square, Target, TriangleAlert, Trophy } from 'lucide-react'
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Flame, Info, List, Minus, NotebookPen, Plus, Square, Target, TriangleAlert, Trophy, Users } from 'lucide-react'
 import { BadgeIcon } from '../components/Achievements'
 import { BADGES, bodyweightNow, earnedBadges, MILESTONES, nextMilestone, reachedSet } from '../lib/achievements'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -23,7 +23,9 @@ import { unlockAudio } from '../lib/sound'
 import { startTimer, stopTimer } from '../lib/timer'
 import { showToast } from '../lib/toast'
 import { useWakeLock } from '../lib/wakelock'
-import { cloudReady, queueWorkout } from '../lib/cloud'
+import { clearLive, cloudReady, getMyProfile, queueWorkout, setLive } from '../lib/cloud'
+import { duoSendSet, joinDuo, leaveDuo, useDuo } from '../lib/duo'
+import { DuoBar, DuoSheet } from '../components/Duo'
 
 type Focus = { e: number; s: number } | null
 
@@ -169,6 +171,40 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     void db.sessions.put(next)
   }, [])
 
+  // Samen trainen: maatje verbonden → onthouden bij deze training
+  const duo = useDuo()
+  const [duoOpen, setDuoOpen] = useState(false)
+  useEffect(() => {
+    const name = duo?.partner?.name
+    if (name && ref.current && ref.current.status === 'active' && (ref.current.duo?.partner !== name || ref.current.duo?.code !== duo?.code)) {
+      const code = duo?.code
+      update((n) => {
+        n.duo = { partner: name, code }
+      })
+    }
+    // Ook nakijken zodra de training geladen is (maatje kan al verbonden zijn)
+  }, [duo?.partner?.name, duo?.code, update, session?.id, session?.status])
+
+  // Automatisch opnieuw verbinden (bv. nadat iOS de app op de achtergrond afsloot)
+  const reconnectCode = session?.status === 'active' ? session.duo?.code : undefined
+  useEffect(() => {
+    if (!reconnectCode || duo || !cloudReady || !navigator.onLine) return
+    void getMyProfile()
+      .then((p) => {
+        if (p) joinDuo(reconnectCode, { name: p.name, emoji: p.emoji })
+      })
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reconnectCode])
+
+  // Nu in de gym: je groep ziet dat je traint (stil als er geen internet of groep is)
+  const workSetsDone = session ? session.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work' && s.done).length, 0) : 0
+  const workSetsTotal = session ? session.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work').length, 0) : 0
+  useEffect(() => {
+    if (!session || session.status !== 'active' || !settings.groupId || !settings.shareWorkouts) return
+    void setLive(session.workout, workSetsDone, workSetsTotal, session.duo?.partner ?? null, workSetsDone === 0)
+  }, [session?.status, session?.workout, workSetsDone, workSetsTotal, session?.duo?.partner, settings.groupId, settings.shareWorkouts])
+
   if (session === undefined) return <div className="p-6 text-mute">Laden…</div>
   if (session === null)
     return (
@@ -240,6 +276,12 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
       setFocus(firstUndone(after, ei))
       return
     }
+    // Duo: je maatje ziet je set en is dan aan de beurt
+    if (duo?.partner) {
+      const doneNow = after.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work' && s.done).length, 0)
+      const totalNow = after.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work').length, 0)
+      duoSendSet(`${exerciseName(entry.exerciseId)} ${fmtSet(after.entries[ei].sets[si], modeOf(entry.exerciseId, entry.assist))}`, doneNow, totalNow)
+    }
     const pi = partnerIndex(after, ei)
     // Superset: na A1 meteen naar A2, zonder pauze
     if (slot.ss?.endsWith('1') && pi != null) {
@@ -299,11 +341,15 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     setBurst((b) => b + 1)
     // Delen met je groep (wacht in een rij als er geen bereik is)
     if (cloudReady && settings.groupId && settings.shareWorkouts && ref.current) void queueWorkout(ref.current, others)
+    void clearLive()
+    leaveDuo()
   }
 
   const remove = async () => {
     if (!window.confirm('Deze training volledig verwijderen? Dit kan niet ongedaan gemaakt worden.')) return
     await db.sessions.delete(session.id!)
+    void clearLive()
+    leaveDuo()
     stopTimer()
     onExit()
   }
@@ -448,6 +494,38 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
           {view === 'focus' ? 'Lijst' : 'Focus'}
         </button>
       </div>
+
+      {/* Samen trainen */}
+      {isActive && cloudReady && !duo?.partner && (
+        <div className="mx-4 mt-3">
+          {session.duo ? (
+            <div className="flex items-center justify-between rounded-2xl bg-info/10 px-3 py-2 text-sm font-bold text-info">
+              <span className="flex items-center gap-2">
+                <Users size={16} /> Samen met {session.duo.partner}
+              </span>
+              <button type="button" className="text-info underline" onClick={() => setDuoOpen(true)}>
+                Live verbinden
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setDuoOpen(true)} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-info/40 font-black text-info active:bg-info/5">
+              <Users size={18} /> Samen trainen
+            </button>
+          )}
+        </div>
+      )}
+      {isActive && <DuoBar onStop={() => leaveDuo()} />}
+      <DuoSheet
+        open={duoOpen}
+        onClose={() => setDuoOpen(false)}
+        onOffline={(partner) => {
+          update((n) => {
+            n.duo = { partner }
+          })
+          setDuoOpen(false)
+          showToast(`Genoteerd: samen met ${partner}`, 'good')
+        }}
+      />
 
       {session.deload && <div className="mx-4 mt-3 rounded-2xl bg-info/12 p-3 text-info">Deload-week: minder sets, gewichten 12,5% lager, nog 3–4 reps in de tank.</div>}
       {session.checkin?.light && !session.deload && (
