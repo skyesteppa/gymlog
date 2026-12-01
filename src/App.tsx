@@ -120,7 +120,7 @@ export default function App() {
   } else if (tab === 'group') {
     content = <Group settings={settings} />
   } else if (tab === 'charts') {
-    content = <Charts onOpen={(ref) => setRoute({ name: 'exercise', ref })} onOpenSession={openSession} onReport={openReport} />
+    content = <Charts settings={settings} onOpen={(ref) => setRoute({ name: 'exercise', ref })} onOpenSession={openSession} onReport={openReport} />
   } else {
     content = <More settings={settings} backupRef={backupRef} onEditProgram={() => setRoute({ name: 'program' })} />
   }

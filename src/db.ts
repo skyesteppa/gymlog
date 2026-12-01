@@ -52,6 +52,8 @@ export interface Session {
   entries: Entry[]
   /** Check-in vóór de training */
   checkin?: Checkin
+  /** Samen getraind met (naam van je maatje) */
+  duo?: { partner: string }
 }
 
 export interface Checkin {

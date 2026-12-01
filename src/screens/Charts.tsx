@@ -1,5 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { BarChart3, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { BadgeGrid, MilestoneList, SeasonCard, SeasonRecapSheet } from '../components/Achievements'
+import { Sheet } from '../components/ui'
+import { BADGES, bodyweightNow, earnedBadges, seasonStats, type SeasonStats } from '../lib/achievements'
+import { cycleInfo } from '../lib/cycle'
+import type { Settings } from '../lib/settings'
 import { LineChartCard } from '../components/Chart'
 import { fmtSet } from '../components/SetRow'
 import { Calendar } from '../components/Calendar'
@@ -33,9 +39,29 @@ function bestText(p: Point): string {
   return `${fmtNum(p.best)} kg × ${p.bestReps}`
 }
 
-export function Charts({ onOpen, onOpenSession, onReport }: { onOpen: (r: ExerciseRef) => void; onOpenSession: (id: number) => void; onReport: (monday: string) => void }) {
+export function Charts({
+  settings,
+  onOpen,
+  onOpenSession,
+  onReport,
+}: {
+  settings: Settings
+  onOpen: (r: ExerciseRef) => void
+  onOpenSession: (id: number) => void
+  onReport: (monday: string) => void
+}) {
   const sessions = useLiveQuery(loadDoneSessions, []) ?? []
   const bw = useLiveQuery(() => db.bodyweight.toArray(), []) ?? []
+  const [recaps, setRecaps] = useState<SeasonStats[] | null>(null)
+  const [showBadges, setShowBadges] = useState(false)
+  const info = cycleInfo(settings.cycleAnchor ?? toISO(new Date()))
+  const bwNow = bodyweightNow(bw)
+  const earned = earnedBadges(sessions)
+  const season = seasonStats(sessions, info.cycle, bwNow)
+  const pastSeasons = [...new Set(sessions.map((s) => s.cycle))]
+    .filter((c) => c < info.cycle)
+    .sort((a, b) => b - a)
+    .map((c) => seasonStats(sessions, c, bwNow))
 
   // Alle oefeningen met gegevens, meest recent gedaan eerst
   const lastDone = new Map<string, { date: string; n: number }>()
@@ -72,14 +98,31 @@ export function Charts({ onOpen, onOpenSession, onReport }: { onOpen: (r: Exerci
         </div>
       </HeroHeader>
       <div className="px-4">
-      <button type="button" onClick={() => onReport(lastMonday)} className="shadow-card mt-4 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
-        <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">📊</span>
+      <div className="mt-4">
+        <SeasonCard stats={season} week={info.week} hasRecaps={pastSeasons.length > 0} onRecaps={() => setRecaps(pastSeasons)} />
+      </div>
+
+      <button type="button" onClick={() => onReport(lastMonday)} className="shadow-card mt-3 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-acc/12 text-acc">
+          <BarChart3 size={24} />
+        </span>
         <span className="flex-1">
           <span className="block text-lg font-black">Weekrapport</span>
           <span className="block text-sm text-mute">Records, volume en lichaam per week</span>
         </span>
-        <span className="text-2xl text-mute">›</span>
+        <ChevronRight size={22} className="text-mute" />
       </button>
+
+      <SectionTitle right={<span className="text-sm font-bold text-mute">{earned.size}/{BADGES.length}</span>}>Badges</SectionTitle>
+      <Card>
+        <BadgeGrid earned={earned} limit={6} />
+        <button type="button" onClick={() => setShowBadges(true)} className="mt-3 h-11 w-full rounded-xl bg-card2 font-bold">
+          Alle badges bekijken
+        </button>
+      </Card>
+
+      <SectionTitle>Mijlpalen</SectionTitle>
+      <MilestoneList sessions={sessions} bw={bwNow} assistStart={settings.startWeights.pullup ?? 21} />
 
       <SectionTitle>Kalender</SectionTitle>
       <Calendar sessions={sessions} onOpen={onOpenSession} />
@@ -132,6 +175,10 @@ export function Charts({ onOpen, onOpenSession, onReport }: { onOpen: (r: Exerci
         ))}
       </div>
       </div>
+      <SeasonRecapSheet seasons={recaps} onClose={() => setRecaps(null)} />
+      <Sheet open={showBadges} title={`Badges (${earned.size}/${BADGES.length})`} onClose={() => setShowBadges(false)}>
+        <BadgeGrid earned={earned} />
+      </Sheet>
     </div>
   )
 }

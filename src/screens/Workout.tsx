@@ -1,5 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Flame, Info, List, Minus, NotebookPen, Plus, Square, TriangleAlert, Trophy } from 'lucide-react'
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Flame, Info, List, Minus, NotebookPen, Plus, Square, Target, TriangleAlert, Trophy } from 'lucide-react'
+import { BadgeIcon } from '../components/Achievements'
+import { BADGES, bodyweightNow, earnedBadges, MILESTONES, nextMilestone, reachedSet } from '../lib/achievements'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Confetti } from '../components/Confetti'
 import { ExerciseInfo } from '../components/ExerciseInfo'
@@ -122,6 +124,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   const [burst, setBurst] = useState(0)
   const [, tick] = useState(0)
   const allDone = useLiveQuery(loadDoneSessions, [])
+  const bwRows = useLiveQuery(() => db.bodyweight.toArray(), [])
+  const bwNow = bodyweightNow(bwRows ?? [])
 
   useEffect(() => {
     void db.sessions.get(id).then((s) => {
@@ -212,8 +216,16 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     })
     const after = ref.current!
 
-    // Beloning: record (confetti) of vergelijking met vorige keer
-    if (set.kind === 'work') {
+    // Beloning: mijlpaal, record (confetti) of vergelijking met vorige keer
+    const asDone = (s: Session): Session => ({ ...s, status: 'done' })
+    const newMilestone =
+      set.kind === 'work'
+        ? MILESTONES.find((m) => m.ex === entry.exerciseId && !reachedSet([...others, asDone(before)], bwNow).has(m.id) && reachedSet([...others, asDone(after)], bwNow).has(m.id))
+        : undefined
+    if (newMilestone) {
+      setBurst((b) => b + 1)
+      showToast(`Mijlpaal gehaald: ${newMilestone.title}!`, 'gold', 3800)
+    } else if (set.kind === 'work') {
       if (prIndex(after.entries[ei], others) === si) {
         setBurst((b) => b + 1)
         showToast(`🏆 Nieuw record: ${exerciseName(entry.exerciseId)}!`, 'gold', 3200)
@@ -343,6 +355,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         }}
         canPlates={barFor(session.entries[ei].exerciseId, settings.barWeight) != null}
         nested={g.length > 1}
+        bw={bwNow}
         showSetTitle={view === 'lijst' || g.length > 1}
       />
     ))
@@ -502,7 +515,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
       <Confetti burst={burst} />
 
       <Sheet open={summary} title="Training voltooid" onClose={onExit}>
-        <Summary session={session} others={others} prs={prs} settings={settings} />
+        <Summary session={session} others={others} prs={prs} settings={settings} bw={bwNow} />
         <Btn variant="primary" className="mt-4 h-14 w-full" onClick={onExit}>
           Terug naar start
         </Btn>
@@ -511,7 +524,13 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   )
 }
 
-function Summary({ session, others, prs, settings }: { session: Session; others: Session[]; prs: { name: string; set: LoggedSet; mode: Mode }[]; settings: Settings }) {
+function Summary({ session, others, prs, settings, bw }: { session: Session; others: Session[]; prs: { name: string; set: LoggedSet; mode: Mode }[]; settings: Settings; bw: number }) {
+  const doneSession: Session = { ...session, status: 'done' }
+  const reachedBefore = reachedSet(others, bw)
+  const reachedNow = reachedSet([...others, doneSession], bw)
+  const newMilestones = MILESTONES.filter((m) => reachedNow.has(m.id) && !reachedBefore.has(m.id))
+  const badgesBefore = earnedBadges(others)
+  const newBadges = BADGES.filter((b) => !badgesBefore.has(b.id) && earnedBadges([...others, doneSession]).has(b.id))
   const vol = volumeOf(session)
   const prevSame = others.find((s) => s.workout === session.workout && !s.deload)
   const prevVol = prevSame ? volumeOf(prevSame) : 0
@@ -543,6 +562,29 @@ function Summary({ session, others, prs, settings }: { session: Session; others:
       {diff != null && (
         <div className={cx('mb-3 rounded-2xl p-3 font-bold', diff >= 0 ? 'bg-good/12 text-good' : 'bg-card2 text-mute')}>
           {diff === 0 ? `Evenveel volume als je vorige ${name}` : `${diff > 0 ? '+' : ''}${diff}% volume tegenover je vorige ${name}`}
+        </div>
+      )}
+      {(newMilestones.length > 0 || newBadges.length > 0) && (
+        <div className="bg-brand mb-3 rounded-2xl p-3 text-white">
+          {newMilestones.map((m) => (
+            <div key={m.id} className="flex items-center gap-2 font-black">
+              <Target size={18} /> Mijlpaal: {m.title}
+            </div>
+          ))}
+          {newBadges.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-3">
+              {newBadges.map((b) => (
+                <div key={b.id} className="flex items-center gap-2">
+                  <BadgeIcon id={b.id} earned size={36} />
+                  <span className="text-sm leading-tight font-extrabold">
+                    Nieuwe badge
+                    <br />
+                    {b.title}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {prs.length > 0 && (
@@ -593,6 +635,7 @@ function ExerciseCard({
   canPlates,
   nested,
   showSetTitle,
+  bw,
 }: {
   ei: number
   session: Session
@@ -609,6 +652,7 @@ function ExerciseCard({
   canPlates: boolean
   nested: boolean
   showSetTitle: boolean
+  bw: number
 }) {
   const entry = session.entries[ei]
   const slot = SLOT_BY_ID[entry.slotId]
@@ -632,6 +676,7 @@ function ExerciseCard({
   const todayPain = isActive ? (session.checkin?.pain ?? []).filter((p) => stressedBy(entry.exerciseId).includes(p)) : []
   const painSwap = pain || todayPain.length ? (slot.swaps ?? []).find((x) => x !== entry.exerciseId) ?? suggestedSwaps(slot, entry.exerciseId)[0] : undefined
   const pr = prIndex(entry, others)
+  const nm = slot.role === 'backoff' ? null : nextMilestone(others, entry.exerciseId, bw)
 
   let backoffText: string | null = null
   if (slot.role === 'backoff' && slot.topSlot) {
@@ -704,6 +749,15 @@ function ExerciseCard({
             {slot.role && <span className="rounded-md bg-acc/12 px-1.5 text-xs font-bold text-acc uppercase">{slot.role === 'top' ? 'topset' : 'back-offs'}</span>}
           </div>
           <div className="text-sm text-mute">{goal}</div>
+          {nm && (
+            <div className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-acc">
+              <Target size={14} className="shrink-0" />
+              <span className="truncate">
+                {nm.m.title}
+                {nm.gap ? ` · ${nm.gap}` : ''}
+              </span>
+            </div>
+          )}
           {swapped && <div className="text-sm text-warn">Gewisseld (schema: {exerciseName(planned)})</div>}
           {slot.note && <div className="text-sm font-semibold text-warn">{slot.note}</div>}
         </div>
