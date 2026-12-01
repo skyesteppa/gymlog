@@ -3,7 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="theme-color" content="#0b0d10" />
+    <meta name="theme-color" content="#f2f3f8" />
+    <script>
+      // Thema meteen toepassen, zodat er geen flits van het verkeerde thema is
+      ;(function () {
+        try {
+          var p = localStorage.getItem('gymlog.theme') || 'licht'
+          var dark = p === 'donker' || (p === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        } catch (e) {}
+      })()
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

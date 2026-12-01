@@ -50,6 +50,17 @@ export interface Session {
   deload: boolean
   note: string
   entries: Entry[]
+  /** Check-in vóór de training */
+  checkin?: Checkin
+}
+
+export interface Checkin {
+  /** 1 = slecht, 2 = oké, 3 = goed */
+  sleep: 1 | 2 | 3
+  energy: 1 | 2 | 3
+  pain: Pain[]
+  /** Lichtere dag gekozen: 1 set minder, RIR +1 */
+  light: boolean
 }
 
 export interface BodyWeight {

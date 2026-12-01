@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Btn, Card, cx, SectionTitle, Sheet, Stepper, Toggle } from '../components/ui'
+import { Btn, Card, cx, HeroHeader, SectionTitle, Segmented, Sheet, Stepper, Toggle } from '../components/ui'
+import { applyTheme } from '../lib/theme'
 import { EQUIP_LABEL, EXERCISE_LIST, EXERCISES } from '../data/exercises'
 import { anchorForWeek, cycleInfo } from '../lib/cycle'
 import { todayISO } from '../lib/dates'
 import { describeBackup, parseBackup, prepareBackupFile, restoreBackup, shareBackupFile } from '../lib/backup'
 import { fmtNum } from '../lib/format'
-import { incrementFor, setSetting, type Settings } from '../lib/settings'
+import { GOAL_RATE, incrementFor, setSetting, type Goal, type Settings } from '../lib/settings'
 import { beep, unlockAudio } from '../lib/sound'
 
 const dateTimeFmt = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-export function More({ settings, backupRef }: { settings: Settings; backupRef?: RefObject<HTMLDivElement | null> }) {
+export function More({ settings, backupRef, onEditProgram }: { settings: Settings; backupRef?: RefObject<HTMLDivElement | null>; onEditProgram: () => void }) {
   const info = cycleInfo(settings.cycleAnchor ?? todayISO())
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
@@ -66,8 +67,67 @@ export function More({ settings, backupRef }: { settings: Settings; backupRef?: 
   }
 
   return (
-    <div className="pt-safe px-4 pb-48">
-      <h1 className="mt-2 text-3xl font-black">Meer</h1>
+    <div className="pb-48">
+      <HeroHeader title="Meer ⚙️">
+        <p className="mt-1 text-white/90">Stijl, schema, doelen en back-up.</p>
+      </HeroHeader>
+      <div className="px-4">
+
+      <SectionTitle>Stijl</SectionTitle>
+      <Segmented
+        value={settings.theme}
+        onChange={(v) => {
+          applyTheme(v)
+          void setSetting('theme', v)
+        }}
+        options={[
+          { value: 'licht', label: '☀️ Licht' },
+          { value: 'donker', label: '🌙 Donker' },
+          { value: 'auto', label: '📱 Auto' },
+        ]}
+      />
+      <p className="mt-1 px-1 text-sm text-mute">Auto volgt de instelling van je iPhone.</p>
+
+      <SectionTitle>Schema</SectionTitle>
+      <button type="button" onClick={onEditProgram} className="shadow-card flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
+        <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">✏️</span>
+        <span className="flex-1">
+          <span className="block text-lg font-black">Schema aanpassen</span>
+          <span className="block text-sm text-mute">
+            {settings.program ? 'Je eigen versie is actief' : 'Oefeningen, sets, reps, rust en supersets'}
+          </span>
+        </span>
+        <span className="text-2xl text-mute">›</span>
+      </button>
+
+      <SectionTitle>Doel lichaamsgewicht</SectionTitle>
+      <Card>
+        <Segmented
+          value={settings.goal}
+          onChange={(g: Goal) => {
+            void setSetting('goal', g)
+            void setSetting('rate', GOAL_RATE[g])
+          }}
+          options={[
+            { value: 'opbouwen', label: 'Opbouwen' },
+            { value: 'behouden', label: 'Behouden' },
+            { value: 'afvallen', label: 'Afvallen' },
+          ]}
+        />
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div>
+            <div className="mb-1 text-sm text-mute">Min. % per week</div>
+            <Stepper value={settings.rate[0]} step={0.05} min={-2} max={2} big={false} onChange={(v) => void setSetting('rate', [v ?? 0, Math.max(v ?? 0, settings.rate[1])])} />
+          </div>
+          <div>
+            <div className="mb-1 text-sm text-mute">Max. % per week</div>
+            <Stepper value={settings.rate[1]} step={0.05} min={-2} max={2} big={false} onChange={(v) => void setSetting('rate', [Math.min(settings.rate[0], v ?? 0), v ?? 0])} />
+          </div>
+        </div>
+        <p className="mt-2 text-sm text-mute">
+          Opbouwen: een gangbare richtlijn is +0,25 tot +0,5% van je lichaamsgewicht per week (bij 79 kg ongeveer +0,2 tot +0,4 kg). Zie je resultaat bij Lichaam → Gewicht.
+        </p>
+      </Card>
 
       {!standalone && (
         <Card className="mt-4 border border-info/40">
@@ -88,7 +148,7 @@ export function More({ settings, backupRef }: { settings: Settings; backupRef?: 
             <button
               key={w}
               type="button"
-              className={cx('h-12 rounded-xl text-lg font-bold', w === info.week ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink')}
+              className={cx('h-12 rounded-xl text-lg font-bold', w === info.week ? 'bg-brand text-white' : 'bg-card2 text-ink')}
               onClick={() => {
                 if (w !== info.week && window.confirm(`Huidige week op ${w} zetten?`)) void setSetting('cycleAnchor', anchorForWeek(w))
               }}
@@ -159,6 +219,11 @@ export function More({ settings, backupRef }: { settings: Settings; backupRef?: 
           <div className="mb-1 font-semibold">Back-offs lichter dan topset (%)</div>
           <Stepper value={settings.backoffPct} step={2.5} min={5} max={10} big={false} onChange={(v) => void setSetting('backoffPct', v ?? 7.5)} />
         </div>
+        <div className="mt-4">
+          <div className="mb-1 font-semibold">Gewicht van de stang (kg) voor de schijvencalculator</div>
+          <Stepper value={settings.barWeight} step={2.5} min={0} max={30} big={false} onChange={(v) => void setSetting('barWeight', v ?? 20)} />
+          <p className="mt-1 text-sm text-mute">EZ-bar rekent met 10 kg, leg press zonder slede.</p>
+        </div>
       </Card>
 
       <SectionTitle>Oefeningen: stapgrootte en startgewicht</SectionTitle>
@@ -167,7 +232,7 @@ export function More({ settings, backupRef }: { settings: Settings; backupRef?: 
           <button
             key={e.id}
             type="button"
-            className="flex min-h-14 items-center justify-between gap-2 rounded-xl bg-card px-4 text-left active:bg-card2"
+            className="shadow-card flex min-h-14 items-center justify-between gap-2 rounded-2xl bg-card px-4 text-left active:bg-card2"
             onClick={() => setEditEx(e.id)}
           >
             <span className="font-semibold">{e.name}</span>
@@ -180,8 +245,9 @@ export function More({ settings, backupRef }: { settings: Settings; backupRef?: 
       </div>
 
       <p className="mt-6 text-center text-sm text-mute">
-        Gymlog 1.0 · alles staat lokaal op dit toestel{storage ? ` · ${storage}` : ''}
+        Gymlog 1.1 · alles staat lokaal op dit toestel{storage ? ` · ${storage}` : ''}
       </p>
+      </div>
 
       <Sheet open={!!editEx} title={editEx ? EXERCISES[editEx].name : ''} onClose={() => setEditEx(null)}>
         {editEx && (

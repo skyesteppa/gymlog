@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { LineChartCard } from '../components/Chart'
-import { Btn, Card, Chip, cx, SectionTitle, Segmented, Sheet, Stepper } from '../components/ui'
-import { db, type Photo } from '../db'
+import { Btn, Card, Chip, cx, HeroHeader, SectionTitle, Segmented, Sheet, Stepper } from '../components/ui'
+import { db, type BodyWeight, type Photo } from '../db'
+import { weightRate } from '../lib/insights'
+import type { Settings } from '../lib/settings'
 import { addDays, daysBetween, fmtDay, fmtLong, mondayOf, parseISO, todayISO, toISO } from '../lib/dates'
 import { fmt1, fmtSigned } from '../lib/format'
 import { compressImage } from '../lib/image'
@@ -10,11 +12,14 @@ import { weeklyAverages } from '../lib/stats'
 
 type Tab = 'gewicht' | 'taille' | 'fotos'
 
-export function Body() {
+export function Body({ settings }: { settings: Settings }) {
   const [tab, setTab] = useState<Tab>('gewicht')
   return (
-    <div className="pt-safe px-4 pb-48">
-      <h1 className="mt-2 mb-4 text-3xl font-black">Lichaam</h1>
+    <div className="pb-48">
+      <HeroHeader title="Lichaam 🏃">
+        <p className="mt-1 text-white/90">Gewicht, taille en foto's. Alles blijft op je iPhone.</p>
+      </HeroHeader>
+      <div className="px-4 pt-4">
       <Segmented
         value={tab}
         onChange={setTab}
@@ -24,10 +29,81 @@ export function Body() {
           { value: 'fotos', label: "Foto's" },
         ]}
       />
-      {tab === 'gewicht' && <WeightTab />}
+      {tab === 'gewicht' && <WeightTab settings={settings} />}
       {tab === 'taille' && <WaistTab />}
       {tab === 'fotos' && <PhotosTab />}
+      </div>
     </div>
+  )
+}
+
+/** Tempo van je gewicht tegenover je doel, met een schaal en een korte tip. */
+function RateCard({ rows, settings }: { rows: BodyWeight[]; settings: Settings }) {
+  const rate = weightRate(rows)
+  const [lo, hi] = settings.rate
+  const goal = settings.goal
+  const current = rows[rows.length - 1]?.kg ?? 79
+  const goalText = goal === 'opbouwen' ? 'Spier opbouwen' : goal === 'afvallen' ? 'Afvallen' : 'Gewicht behouden'
+  const band = `${fmtSigned((lo / 100) * current, 2)} tot ${fmtSigned((hi / 100) * current, 2)} kg/week`
+
+  if (!rate) {
+    return (
+      <Card className="mt-3">
+        <div className="font-bold">Tempo · {goalText}</div>
+        <p className="text-sm text-mute">Weeg je minstens 5 keer over 10 dagen, dan zie je hier hoe snel je gewicht verandert. Doel: {band}.</p>
+      </Card>
+    )
+  }
+  const p = rate.pctPerWeek
+  const status = p < lo ? 'low' : p > hi ? 'high' : 'ok'
+  const label =
+    status === 'ok'
+      ? 'Op schema ✅'
+      : goal === 'opbouwen'
+        ? status === 'low'
+          ? 'Iets te traag'
+          : 'Iets te snel'
+        : goal === 'afvallen'
+          ? status === 'low'
+            ? 'Iets te snel'
+            : 'Iets te traag'
+          : status === 'low'
+            ? 'Dalend'
+            : 'Stijgend'
+  const tip =
+    status === 'ok'
+      ? 'Mooi zo, ga zo door.'
+      : goal === 'opbouwen'
+        ? status === 'low'
+          ? 'Eet wat meer, bijvoorbeeld een extra snack of een grotere portie.'
+          : 'Iets minder eten: zo zet je vooral spier en weinig vet aan.'
+        : goal === 'afvallen'
+          ? status === 'low'
+            ? 'Je valt snel af: eet iets meer om je kracht te behouden.'
+            : 'Iets minder eten of meer bewegen.'
+          : 'Pas je eten een beetje aan als dit zo blijft.'
+  // Schaal van lo−0,5 tot hi+0,5 (% per week)
+  const min = lo - 0.5
+  const max = hi + 0.5
+  const pos = (v: number) => `${Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100))}%`
+  return (
+    <Card className="mt-3">
+      <div className="flex items-baseline justify-between">
+        <span className="font-bold">Tempo · {goalText}</span>
+        <span className={cx('font-black', status === 'ok' ? 'text-good' : 'text-warn')}>{label}</span>
+      </div>
+      <div className="mt-1 text-3xl font-black">
+        {fmtSigned(rate.kgPerWeek, 2)} <span className="text-lg font-bold text-mute">kg/week</span>
+      </div>
+      <div className="relative mt-3 h-4 rounded-full bg-card2">
+        <div className="absolute inset-y-0 rounded-full bg-good/30" style={{ left: pos(lo), width: `calc(${pos(hi)} - ${pos(lo)})` }} />
+        <div className="bg-brand absolute -top-1 h-6 w-2 -translate-x-1/2 rounded-full ring-2 ring-card" style={{ left: pos(p) }} />
+      </div>
+      <p className="mt-2 text-sm text-mute">
+        Doel: {band} (groene zone). Trend over de laatste {rate.days} dagen.
+      </p>
+      <p className="mt-1 text-sm">{tip}</p>
+    </Card>
   )
 }
 
@@ -43,7 +119,7 @@ function DateField({ value, onChange }: { value: string; onChange: (v: string) =
   )
 }
 
-function WeightTab() {
+function WeightTab({ settings }: { settings: Settings }) {
   const rows = useLiveQuery(() => db.bodyweight.orderBy('date').toArray(), [])
   const [date, setDate] = useState(todayISO())
   const [kg, setKg] = useState<number | null>(null)
@@ -97,6 +173,8 @@ function WeightTab() {
           {avgPrev != null && <div className="text-sm text-mute">vorige: {fmt1(avgPrev)} kg</div>}
         </Card>
       </div>
+
+      <RateCard rows={rows} settings={settings} />
 
       <SectionTitle>Laatste 12 weken</SectionTitle>
       <Card>

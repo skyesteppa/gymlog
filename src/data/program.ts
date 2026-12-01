@@ -1,4 +1,4 @@
-// Het startschema. Aanpassen? Wijzig hier sets, reps, RIR of rust.
+// Het startschema. In de app aan te passen via Meer → Schema aanpassen (eigen versie in de instellingen).
 
 export type WorkoutId = 'push' | 'pull' | 'legs' | 'upper' | 'lower'
 
@@ -24,6 +24,8 @@ export interface Slot {
   note?: string
   unit?: 'reps' | 'sec'
   perSide?: boolean
+  /** Verwijderd uit het schema (blijft bestaan voor de historiek) */
+  hidden?: boolean
 }
 
 export interface Workout {
@@ -32,7 +34,7 @@ export interface Workout {
   slots: Slot[]
 }
 
-export const WORKOUTS: Workout[] = [
+export const DEFAULT_WORKOUTS: Workout[] = [
   {
     id: 'push',
     name: 'Push',
@@ -102,9 +104,51 @@ export const WORKOUTS: Workout[] = [
   },
 ]
 
-export const WORKOUT_BY_ID: Record<WorkoutId, Workout> = Object.fromEntries(WORKOUTS.map((w) => [w.id, w])) as Record<WorkoutId, Workout>
+/** Kleur en icoon per training (kleur werkt met witte tekst erop). */
+export const WORKOUT_META: Record<WorkoutId, { color: string; emoji: string }> = {
+  push: { color: '#ea580c', emoji: '💥' },
+  pull: { color: '#2563eb', emoji: '🧗' },
+  legs: { color: '#15803d', emoji: '🦵' },
+  upper: { color: '#9333ea', emoji: '💪' },
+  lower: { color: '#db2777', emoji: '⚡' },
+}
 
-export const SLOT_BY_ID: Record<string, Slot> = Object.fromEntries(WORKOUTS.flatMap((w) => w.slots.map((s) => [s.id, s])))
+// ---------- Huidig schema (standaard of je eigen versie) ----------
+
+/** Het schema dat nu actief is. Wordt vervangen door setProgram(). */
+export let WORKOUTS: Workout[] = DEFAULT_WORKOUTS
+export const WORKOUT_BY_ID = {} as Record<WorkoutId, Workout>
+export const SLOT_BY_ID: Record<string, Slot> = {}
+let currentRef: Workout[] | null | undefined = undefined
+
+function rebuild() {
+  for (const k of Object.keys(SLOT_BY_ID)) delete SLOT_BY_ID[k]
+  // Standaard-slots blijven altijd opzoekbaar, zodat oude trainingen nooit breken
+  for (const w of DEFAULT_WORKOUTS) for (const s of w.slots) SLOT_BY_ID[s.id] = s
+  for (const w of WORKOUTS) {
+    WORKOUT_BY_ID[w.id] = w
+    for (const s of w.slots) SLOT_BY_ID[s.id] = s
+  }
+}
+rebuild()
+
+/** Zet het actieve schema (null = standaardschema). */
+export function setProgram(custom: Workout[] | null | undefined) {
+  if (custom === currentRef) return
+  currentRef = custom
+  WORKOUTS = custom && custom.length ? custom : DEFAULT_WORKOUTS
+  rebuild()
+}
+
+/** Oefeningen die nu in een training staan (zonder verwijderde). */
+export function activeSlots(w: Workout): Slot[] {
+  return w.slots.filter((s) => !s.hidden)
+}
+
+/** Zoek een slot op; onbekende slot (zou niet mogen) → een veilige vervanger. */
+export function slotOf(id: string, exerciseId = 'bench'): Slot {
+  return SLOT_BY_ID[id] ?? { id, ex: exerciseId, sets: 3, reps: [8, 12], rir: [1, 2], rest: [90, 90] }
+}
 
 /** Startgewichten (aanpasbaar in Instellingen). Back-offs worden berekend uit de topset. */
 export const START_WEIGHTS: Record<string, number> = {
@@ -129,5 +173,5 @@ export function supersetPartner(workout: Workout, slot: Slot): Slot | undefined 
   if (!slot.ss) return undefined
   const letter = slot.ss[0]
   const other = slot.ss[1] === '1' ? '2' : '1'
-  return workout.slots.find((s) => s.ss === `${letter}${other}`)
+  return activeSlots(workout).find((s) => s.ss === `${letter}${other}`)
 }

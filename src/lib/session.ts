@@ -1,7 +1,7 @@
 // Een nieuwe training aanmaken, voorgevuld met wat je vorige keer deed.
 import { EXERCISES, modeOf } from '../data/exercises'
-import { SLOT_BY_ID, WORKOUT_BY_ID, type Slot, type WorkoutId } from '../data/program'
-import { db, type Entry, type LoggedSet, type Pain, type Session, type Target } from '../db'
+import { activeSlots, SLOT_BY_ID, WORKOUT_BY_ID, type Slot, type WorkoutId } from '../data/program'
+import { db, type Checkin, type Entry, type LoggedSet, type Pain, type Session, type Target } from '../db'
 import { cycleInfo, DELOAD_FACTOR, exerciseForWeek, targetFor } from './cycle'
 import { todayISO } from './dates'
 import { epley, floorTo, fmtNum } from './format'
@@ -113,15 +113,29 @@ export function buildEntry(
   }
 }
 
-export async function createSession(workout: WorkoutId, settings: Settings): Promise<number> {
+/** Lichtere dag: 1 set minder (min. 1) en 1 rep extra in reserve. */
+export function lighten(t: Target): Target {
+  return {
+    ...t,
+    sets: Math.max(1, t.sets - 1),
+    rirMin: t.rirMin == null ? null : Math.min(4, t.rirMin + 1),
+    rirMax: t.rirMax == null ? null : Math.min(4, t.rirMax + 1),
+    star: false,
+  }
+}
+
+export async function createSession(workout: WorkoutId, settings: Settings, checkin?: Checkin): Promise<number> {
   const info = cycleInfo(settings.cycleAnchor ?? todayISO())
   const sessions = await loadDoneSessions()
   const deload = info.phase.key === 'deload'
   const w = WORKOUT_BY_ID[workout]
-  const entries = w.slots.map((slot) =>
-    buildEntry(slot, exerciseForWeek(slot, info.week), targetFor(slot, info.week), sessions, settings, deload),
-  )
+  const entries = activeSlots(w).map((slot) => {
+    let target = targetFor(slot, info.week)
+    if (checkin?.light && !deload) target = lighten(target)
+    return buildEntry(slot, exerciseForWeek(slot, info.week), target, sessions, settings, deload)
+  })
   const session: Session = {
+    checkin,
     workout,
     date: todayISO(),
     startedAt: Date.now(),
@@ -206,4 +220,22 @@ export function setValue(s: LoggedSet, mode: ReturnType<typeof modeOf>): number 
 
 export function slotOf(entry: Entry): Slot {
   return SLOT_BY_ID[entry.slotId]
+}
+
+/** Index van de set met een nieuw record (hoogste waarde van vandaag boven het beste ooit), of -1. */
+export function prIndex(entry: Entry, before: Session[]): number {
+  const mode = modeOf(entry.exerciseId, entry.assist)
+  const best = bestEver(before, entry.exerciseId, mode)
+  if (best == null) return -1
+  let idx = -1
+  let top = best
+  entry.sets.forEach((s, i) => {
+    if (s.kind !== 'work' || !s.done) return
+    const v = setValue(s, mode)
+    if (v != null && v > top) {
+      top = v
+      idx = i
+    }
+  })
+  return idx
 }

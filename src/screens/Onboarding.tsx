@@ -8,7 +8,7 @@ export function Onboarding() {
   const phase = phaseOf(week)
   return (
     <div className="pt-safe pb-safe flex min-h-full flex-col px-5">
-      <h1 className="mt-6 text-4xl font-black">Welkom bij Gymlog</h1>
+      <h1 className="text-brand mt-6 text-5xl font-black">Welkom bij Gymlog 💪</h1>
       <p className="mt-2 text-lg text-mute">Je schema loopt in cycli van 8 weken. In welke week zit je nu?</p>
 
       <div className="mt-6 grid grid-cols-4 gap-2">
@@ -17,7 +17,7 @@ export function Onboarding() {
             key={w}
             type="button"
             onClick={() => setWeek(w)}
-            className={cx('h-16 rounded-2xl text-2xl font-black', w === week ? 'bg-acc text-acc-ink' : 'bg-card text-ink')}
+            className={cx('h-16 rounded-2xl text-2xl font-black', w === week ? 'bg-brand shadow-glow text-white' : 'shadow-card bg-card text-ink')}
           >
             {w}
           </button>

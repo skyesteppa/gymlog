@@ -33,9 +33,11 @@ interface Props {
   onCheck: () => void
   onUncheck: () => void
   onRemove?: () => void
+  /** Schijvencalculator openen (alleen bij oefeningen met een stang of leg press) */
+  onPlates?: () => void
 }
 
-export function SetRow({ set, label, title, position, mode, equip, inc, target, focused, isLastWork, prev, isPR, onFocus, onChange, onCheck, onUncheck, onRemove }: Props) {
+export function SetRow({ set, label, title, position, mode, equip, inc, target, focused, isLastWork, prev, isPR, onFocus, onChange, onCheck, onUncheck, onRemove, onPlates }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -48,12 +50,12 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
       <button
         type="button"
         onClick={onFocus}
-        className={cx('flex min-h-13 w-full items-center gap-3 rounded-xl px-3 text-left', set.done ? 'bg-acc/10' : 'bg-bg/60')}
+        className={cx('flex min-h-13 w-full items-center gap-3 rounded-xl px-3 text-left', set.done ? 'bg-good/10' : 'bg-card2/70')}
       >
         <span
           className={cx(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold',
-            set.done ? 'bg-acc text-acc-ink' : warm ? 'bg-warn/20 text-warn' : 'bg-card2 text-mute',
+            set.done ? 'bg-good text-white' : warm ? 'bg-warn/15 text-warn' : 'bg-card text-mute',
           )}
         >
           {set.done ? '✓' : label}
@@ -71,13 +73,13 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
   const repLabel = mode === 'time' ? `Seconden${target.perSide ? ' per kant' : ''}` : `Reps${target.perSide ? ' per kant' : ''}`
 
   return (
-    <div ref={ref} className={cx('scroll-mt-24 rounded-2xl border-2 p-3', warm ? 'border-warn/60 bg-bg' : 'border-acc/70 bg-bg')}>
+    <div ref={ref} className={cx('scroll-mt-24 rounded-3xl border-2 p-3', warm ? 'border-warn/60 bg-card' : 'border-acc bg-card')}>
       <div className="mb-2">
-        <div className="truncate text-base font-bold text-acc">{title}</div>
+        <div className="truncate text-base font-extrabold text-acc">{title}</div>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-lg font-bold">
             {warm ? `Opwarmset ${label.replace('W', '')}` : position}
-            {set.done && <span className="ml-2 text-acc">✓</span>}
+            {set.done && <span className="ml-2 text-good">✓</span>}
           </span>
           {!warm && (
             <span className="text-sm text-mute">
@@ -97,7 +99,14 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
 
       {(mode === 'weight' || mode === 'assist') && (
         <div className="mb-3">
-          <div className="mb-1 text-sm text-mute">{weightLabel}</div>
+          <div className="mb-1 flex items-center justify-between gap-2 text-sm text-mute">
+            <span>{weightLabel}</span>
+            {onPlates && set.weight != null && (
+              <button type="button" onClick={onPlates} className="rounded-lg bg-card2 px-2.5 py-1 text-sm font-bold text-ink active:bg-line">
+                🏋️ Schijven
+              </button>
+            )}
+          </div>
           <Stepper value={set.weight} step={inc || 1} onChange={(v) => onChange({ weight: v })} />
         </div>
       )}
@@ -119,7 +128,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
                 key={n}
                 type="button"
                 onClick={() => onChange({ rir: set.rir === n ? null : n })}
-                className={cx('h-13 rounded-xl text-2xl font-bold', set.rir === n ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink active:bg-line')}
+                className={cx('h-13 rounded-xl text-2xl font-bold', set.rir === n ? 'bg-brand text-white' : 'bg-card2 text-ink active:bg-line')}
               >
                 {n === 4 ? '4+' : n}
               </button>
@@ -135,7 +144,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
           </button>
         </div>
       ) : (
-        <button type="button" className="h-16 w-full rounded-xl bg-acc text-xl font-black text-acc-ink active:brightness-90" onClick={onCheck}>
+        <button type="button" className="bg-brand shadow-glow h-16 w-full rounded-2xl text-xl font-black text-white active:scale-[0.98]" onClick={onCheck}>
           ✓ Set klaar
         </button>
       )}

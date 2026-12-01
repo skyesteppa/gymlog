@@ -1,54 +1,98 @@
 @import "tailwindcss";
 
+/* Licht thema (standaard). Het donkere thema overschrijft dezelfde variabelen hieronder. */
 @theme {
-  --color-bg: #0b0d10;
-  --color-card: #15181d;
-  --color-card2: #1f242b;
-  --color-line: #2b313a;
-  --color-ink: #f3f5f7;
-  --color-mute: #9aa4af;
-  --color-acc: #b8f53d;
-  --color-acc-ink: #0b0d10;
-  --color-warn: #ffb547;
-  --color-bad: #ff6b6b;
-  --color-info: #6cb8ff;
+  --color-bg: #f2f3f8;
+  --color-card: #ffffff;
+  --color-card2: #eceef5;
+  --color-line: #dcdfea;
+  --color-ink: #151833;
+  --color-mute: #5c6178;
+  --color-acc: #e11d48;
+  --color-acc-ink: #ffffff;
+  --color-good: #15803d;
+  --color-warn: #b45309;
+  --color-bad: #dc2626;
+  --color-info: #2563eb;
+  --color-series1: #e11d48;
+  --color-series2: #2563eb;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
 }
 
+:root[data-theme="dark"] {
+  --color-bg: #161a2e;
+  --color-card: #20253d;
+  --color-card2: #2a3050;
+  --color-line: #383f63;
+  --color-ink: #f4f5fb;
+  --color-mute: #a6acc8;
+  --color-acc: #fb7185;
+  --color-acc-ink: #1b1033;
+  --color-good: #4ade80;
+  --color-warn: #fbbf24;
+  --color-bad: #f87171;
+  --color-info: #60a5fa;
+  --color-series1: #f43f5e;
+  --color-series2: #3b82f6;
+}
+
 @layer base {
-html,
-body,
-#root {
-  height: 100%;
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    overscroll-behavior-y: none;
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  button {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px; /* voorkomt inzoomen op iOS */
+  }
 }
 
-html {
-  background: var(--color-bg);
-  color: var(--color-ink);
-  -webkit-text-size-adjust: 100%;
-  -webkit-tap-highlight-color: transparent;
-  color-scheme: dark;
+/* Merk-verloop: oranje → roze → paars (witte tekst blijft goed leesbaar) */
+.bg-brand {
+  background-image: linear-gradient(135deg, #ea580c 0%, #e11d48 55%, #9333ea 100%);
 }
-
-body {
-  margin: 0;
-  overscroll-behavior-y: none;
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
+.text-brand {
+  background-image: linear-gradient(135deg, #ea580c, #e11d48 55%, #9333ea);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
-
-button {
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: pointer;
+.shadow-glow {
+  box-shadow: 0 8px 24px -8px rgb(225 29 72 / 0.55);
 }
-
-input,
-textarea,
-select {
-  font-size: 16px; /* voorkomt inzoomen op iOS */
+.shadow-card {
+  box-shadow: 0 1px 2px rgb(21 24 51 / 0.06), 0 4px 14px -6px rgb(21 24 51 / 0.12);
 }
+:root[data-theme="dark"] .shadow-card {
+  box-shadow: none;
 }
 
 /* Veilige zones (notch en home-balk) */
@@ -58,17 +102,16 @@ select {
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 10px);
 }
-.bottom-safe {
-  bottom: env(safe-area-inset-bottom);
-}
 
 @keyframes flash {
   0%,
   100% {
-    background-color: var(--color-acc);
+    filter: brightness(1);
+    transform: scale(1);
   }
   50% {
-    background-color: #e9ffb8;
+    filter: brightness(1.25);
+    transform: scale(1.02);
   }
 }
 .animate-flash {
@@ -85,6 +128,53 @@ select {
 }
 .animate-sheet {
   animation: sheet-up 0.22s ease-out;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.animate-pop {
+  animation: pop 0.35s ease-out;
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--dx), 105vh, 0) rotate(720deg);
+    opacity: 0.9;
+  }
+}
+.confetti-piece {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: confetti-fall var(--dur) cubic-bezier(0.2, 0.6, 0.4, 1) var(--delay) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-flash,
+  .animate-pop,
+  .confetti-piece {
+    animation: none;
+  }
+  .confetti-piece {
+    display: none;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

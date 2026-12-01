@@ -2,8 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { LineChartCard } from '../components/Chart'
 import { fmtSet } from '../components/SetRow'
-import { Card, SectionTitle, ScreenHeader, Segmented } from '../components/ui'
-import { exerciseName, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
+import { Calendar } from '../components/Calendar'
+import { ExerciseDemo } from '../components/ExerciseInfo'
+import { BackButton, Card, HeroHeader, SectionTitle, ScreenHeader, Segmented } from '../components/ui'
+import { EXERCISES, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
 import { WORKOUT_BY_ID } from '../data/program'
 import { db, type Session } from '../db'
 import { addDays, fmtDay, mondayOf, toISO } from '../lib/dates'
@@ -31,7 +33,7 @@ function bestText(p: Point): string {
   return `${fmtNum(p.best)} kg × ${p.bestReps}`
 }
 
-export function Charts({ onOpen }: { onOpen: (r: ExerciseRef) => void }) {
+export function Charts({ onOpen, onOpenSession, onReport }: { onOpen: (r: ExerciseRef) => void; onOpenSession: (id: number) => void; onReport: (monday: string) => void }) {
   const sessions = useLiveQuery(loadDoneSessions, []) ?? []
   const bw = useLiveQuery(() => db.bodyweight.toArray(), []) ?? []
 
@@ -50,9 +52,37 @@ export function Charts({ onOpen }: { onOpen: (r: ExerciseRef) => void }) {
   }
   const exercises = [...lastDone.entries()].sort((a, b) => b[1].date.localeCompare(a[1].date))
 
+  const lastMonday = toISO(addDays(mondayOf(new Date()), -7))
+  const totalSets = sessions.reduce((a, s) => a + s.entries.reduce((b, e) => b + e.sets.filter((x) => x.kind === 'work' && x.done).length, 0), 0)
+
   return (
-    <div className="pt-safe px-4 pb-48">
-      <h1 className="mt-2 text-3xl font-black">Grafieken</h1>
+    <div className="pb-48">
+      <HeroHeader title="Voortgang 📈">
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[
+            { v: sessions.length, l: 'trainingen' },
+            { v: totalSets, l: 'werksets' },
+            { v: lastDone.size, l: 'oefeningen' },
+          ].map((x) => (
+            <div key={x.l} className="rounded-2xl bg-white/20 p-2 text-center backdrop-blur">
+              <div className="text-2xl font-black">{x.v}</div>
+              <div className="text-xs font-semibold text-white/90">{x.l}</div>
+            </div>
+          ))}
+        </div>
+      </HeroHeader>
+      <div className="px-4">
+      <button type="button" onClick={() => onReport(lastMonday)} className="shadow-card mt-4 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
+        <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">📊</span>
+        <span className="flex-1">
+          <span className="block text-lg font-black">Weekrapport</span>
+          <span className="block text-sm text-mute">Records, volume en lichaam per week</span>
+        </span>
+        <span className="text-2xl text-mute">›</span>
+      </button>
+
+      <SectionTitle>Kalender</SectionTitle>
+      <Calendar sessions={sessions} onOpen={onOpenSession} />
 
       <MuscleVolume sessions={sessions} />
 
@@ -92,7 +122,7 @@ export function Charts({ onOpen }: { onOpen: (r: ExerciseRef) => void }) {
             key={id}
             type="button"
             onClick={() => onOpen({ exerciseId: id })}
-            className="flex min-h-14 items-center justify-between gap-2 rounded-xl bg-card px-4 text-left active:bg-card2"
+            className="shadow-card flex min-h-14 items-center justify-between gap-2 rounded-2xl bg-card px-4 text-left active:bg-card2"
           >
             <span className="font-semibold">{exerciseName(id)}</span>
             <span className="shrink-0 text-sm text-mute">
@@ -100,6 +130,7 @@ export function Charts({ onOpen }: { onOpen: (r: ExerciseRef) => void }) {
             </span>
           </button>
         ))}
+      </div>
       </div>
     </div>
   )
@@ -139,7 +170,7 @@ function MuscleVolume({ sessions }: { sessions: Session[] }) {
                 <div className="relative h-6 flex-1 overflow-hidden rounded-md bg-bg">
                   {/* richtzone 10–20 sets */}
                   <div className="absolute inset-y-0 bg-card2" style={{ left: `${(LOW / MAX) * 100}%`, width: `${((HIGH - LOW) / MAX) * 100}%` }} />
-                  <div className="absolute inset-y-1 left-0 rounded-r bg-[#74a61a]" style={{ width: `${pct}%` }} />
+                  <div className="absolute inset-y-1 left-0 rounded-r bg-brand" style={{ width: `${pct}%` }} />
                 </div>
                 <span className="w-10 shrink-0 text-right font-bold">{fmtNum(v)}</span>
               </div>
@@ -169,13 +200,12 @@ export function ExerciseDetail({ refEx, onBack }: { refEx: ExerciseRef; onBack: 
       <ScreenHeader
         title={refEx.title ?? exerciseName(refEx.exerciseId)}
         sub={refEx.slotId ? 'Alleen de topset' : `${pts.length} sessies`}
-        left={
-          <button type="button" aria-label="Terug" className="-ml-1 h-11 w-11 rounded-xl text-3xl text-mute active:bg-card2" onClick={onBack}>
-            ‹
-          </button>
-        }
+        left={<BackButton onClick={onBack} />}
       />
       <div className="flex flex-col gap-3 p-3">
+        {EXERCISES[refEx.exerciseId] && (
+          <ExerciseDemo exerciseId={refEx.exerciseId} />
+        )}
         {weighted ? (
           mode === 'assist' ? (
             <>

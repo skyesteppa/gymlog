@@ -1,17 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Confetti } from '../components/Confetti'
 import { ExerciseInfo } from '../components/ExerciseInfo'
+import { PlateSheet } from '../components/PlateSheet'
 import { SetRow, fmtSet } from '../components/SetRow'
 import { SwapSheet } from '../components/SwapSheet'
-import { Btn, Chip, cx, ScreenHeader, Sheet } from '../components/ui'
-import { EXERCISES, exerciseName, modeOf } from '../data/exercises'
-import { SLOT_BY_ID, WORKOUT_BY_ID, suggestedSwaps, supersetPartner, type Slot } from '../data/program'
+import { BackButton, Btn, Chip, cx, ScreenHeader, Sheet } from '../components/ui'
+import { EXERCISES, exerciseName, modeOf, stressedBy } from '../data/exercises'
+import { SLOT_BY_ID, WORKOUT_BY_ID, WORKOUT_META, suggestedSwaps, supersetPartner, type Slot } from '../data/program'
 import { db, PAINS, type Entry, type LoggedSet, type Pain, type Session } from '../db'
 import { exerciseForWeek, phaseOf } from '../lib/cycle'
 import { fmtDay } from '../lib/dates'
 import { fmtNum, fmtRange, fmtRest } from '../lib/format'
 import { backoffWeight, warmupSets, workSets } from '../lib/progression'
-import { adviceFor, bestEver, buildEntry, buildSets, historyFor, loadDoneSessions, painFor, setValue } from '../lib/session'
+import { adviceFor, buildEntry, buildSets, historyFor, loadDoneSessions, painFor, prIndex } from '../lib/session'
 import { incrementFor, type Settings } from '../lib/settings'
 import { unlockAudio } from '../lib/sound'
 import { startTimer, stopTimer } from '../lib/timer'
@@ -44,22 +46,14 @@ function partnerIndex(session: Session, ei: number): number | null {
   return idx === -1 ? null : idx
 }
 
-/** Index van de set met een nieuw record (hoogste waarde van vandaag boven het beste ooit), of -1. */
-function prIndex(entry: Entry, others: Session[]): number {
-  const mode = modeOf(entry.exerciseId, entry.assist)
-  const best = bestEver(others, entry.exerciseId, mode)
-  if (best == null) return -1
-  let idx = -1
-  let top = best
-  entry.sets.forEach((s, i) => {
-    if (s.kind !== 'work' || !s.done) return
-    const v = setValue(s, mode)
-    if (v != null && v > top) {
-      top = v
-      idx = i
-    }
-  })
-  return idx
+/** Standaard stanggewicht voor de schijvencalculator, of null als de calculator niet past. */
+function barFor(exId: string, barWeight: number): number | null {
+  const ex = EXERCISES[exId]
+  if (!ex || exId === 'tbar-row') return null
+  if (ex.equip === 'legpress') return 0
+  if (ex.equip !== 'barbell') return null
+  if (exId === 'skullcrusher' || exId === 'ez-curl') return 10
+  return barWeight
 }
 
 export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: Settings; onExit: () => void }) {
@@ -69,6 +63,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   const [swapFor, setSwapFor] = useState<number | null>(null)
   const [infoFor, setInfoFor] = useState<string | null>(null)
   const [summary, setSummary] = useState(false)
+  const [plates, setPlates] = useState<{ weight: number; bar: number } | null>(null)
+  const [burst, setBurst] = useState(0)
   const [, tick] = useState(0)
   const allDone = useLiveQuery(loadDoneSessions, [])
 
@@ -136,6 +132,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
       }
     })
     const after = ref.current!
+    // Nieuw record? Confetti! 🎉
+    if (set.kind === 'work' && prIndex(after.entries[ei], others) === si) setBurst((b) => b + 1)
     if (set.kind === 'warmup') {
       setFocus(firstUndone(after, ei))
       return
@@ -197,6 +195,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     stopTimer()
     setFocus(null)
     setSummary(true)
+    setBurst((b) => b + 1)
   }
 
   const remove = async () => {
@@ -224,31 +223,53 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   return (
     <div className="pb-48">
       <ScreenHeader
-        title={workout.name}
+        color={WORKOUT_META[session.workout].color}
+        title={`${WORKOUT_META[session.workout].emoji} ${workout.name}`}
         sub={`${isActive ? '' : fmtDay(session.date) + ' · '}Week ${session.week} · ${phase.name} · ${minutes} min`}
-        left={
-          <button type="button" aria-label="Terug" className="-ml-1 h-11 w-11 rounded-xl text-3xl text-mute active:bg-card2" onClick={onExit}>
-            ‹
-          </button>
-        }
+        left={<BackButton onClick={onExit} />}
         right={
           isActive ? (
-            <Btn variant="primary" onClick={finish}>
+            <Btn variant="white" onClick={finish}>
               Afronden
             </Btn>
           ) : (
-            <Btn onClick={onExit}>Klaar</Btn>
+            <Btn variant="white" onClick={onExit}>
+              Klaar
+            </Btn>
           )
         }
       />
 
+      {/* Voortgang van deze training */}
+      {(() => {
+        const total = session.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work').length, 0)
+        const doneN = session.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work' && s.done).length, 0)
+        const pct = total ? Math.round((doneN / total) * 100) : 0
+        return (
+          <div className="mx-4 mt-3">
+            <div className="mb-1 flex justify-between text-sm font-bold text-mute">
+              <span>
+                {doneN}/{total} sets
+              </span>
+              <span>{pct === 100 ? 'Alles gedaan! 🎉' : `${pct}%`}</span>
+            </div>
+            <div className="h-3 overflow-hidden rounded-full bg-card2">
+              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: WORKOUT_META[session.workout].color }} />
+            </div>
+          </div>
+        )
+      })()}
+
       {session.deload && (
-        <div className="mx-4 mt-3 rounded-xl bg-info/15 p-3 text-info">
-          Deload-week: minder sets, gewichten al 12,5% lager voorgevuld, RIR 3–4. Telt niet mee voor het advies.
+        <div className="mx-4 mt-3 rounded-2xl bg-info/12 p-3 text-info">
+          🧘 Deload-week: minder sets, gewichten al 12,5% lager voorgevuld, RIR 3–4. Telt niet mee voor het advies.
         </div>
       )}
+      {session.checkin?.light && !session.deload && (
+        <div className="mx-4 mt-3 rounded-2xl bg-warn/12 p-3 text-warn">🌙 Lichtere dag: 1 set minder per oefening en 1 rep extra in reserve.</div>
+      )}
       {!isActive && (
-        <div className="mx-4 mt-3 rounded-xl bg-card2 p-3 text-mute">Afgewerkte training – je kan nog aanpassen, alles wordt meteen bewaard.</div>
+        <div className="mx-4 mt-3 rounded-2xl bg-card2 p-3 text-mute">Afgewerkte training – je kan nog aanpassen, alles wordt meteen bewaard.</div>
       )}
 
       <div className="flex flex-col gap-3 p-3">
@@ -268,6 +289,11 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
               onSwap={() => setSwapFor(ei)}
               onSwapTo={(exId) => swapEntry(ei, exId)}
               onInfo={() => setInfoFor(session.entries[ei].exerciseId)}
+              onPlates={(weight) => {
+                const bar = barFor(session.entries[ei].exerciseId, settings.barWeight)
+                if (bar != null) setPlates({ weight, bar })
+              }}
+              canPlates={barFor(session.entries[ei].exerciseId, settings.barWeight) != null}
               nested={g.length > 1}
             />
           ))
@@ -282,7 +308,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
           )
         })}
 
-        <div className="rounded-2xl bg-card p-4">
+        <div className="shadow-card rounded-3xl bg-card p-4">
           <label className="mb-2 block text-sm font-bold tracking-wider text-mute uppercase" htmlFor="note">
             Notities bij deze training
           </label>
@@ -323,6 +349,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
       />
 
       <ExerciseInfo exerciseId={infoFor} settings={settings} onClose={() => setInfoFor(null)} />
+      {plates && <PlateSheet weight={plates.weight} defaultBar={plates.bar} onClose={() => setPlates(null)} />}
+      <Confetti burst={burst} />
 
       <Sheet open={summary} title="Goed gedaan! 💪" onClose={onExit}>
         {prs.length > 0 && (
@@ -345,7 +373,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
               return (
                 <div key={i} className="rounded-xl bg-card2 p-3">
                   <div className="font-semibold">{exerciseName(e.exerciseId)}</div>
-                  <div className={cx('text-lg', adv.kind === 'increase' ? 'text-acc' : adv.kind === 'decrease' ? 'text-warn' : 'text-ink')}>
+                  <div className={cx('text-lg', adv.kind === 'increase' ? 'text-good' : adv.kind === 'decrease' ? 'text-warn' : 'text-ink')}>
                     {slot.role === 'backoff' ? `Back-offs volgen je topset (−${fmtNum(settings.backoffPct)}%)` : session.deload ? 'Deload: geen advies' : `Volgende keer: ${adv.text}`}
                   </div>
                   {e.pain?.length ? <div className="text-sm text-bad">Pijn gemeld: {e.pain.map((p) => PAIN_LABEL[p]).join(', ')}</div> : null}
@@ -373,6 +401,8 @@ function ExerciseCard({
   onSwap,
   onSwapTo,
   onInfo,
+  onPlates,
+  canPlates,
   nested,
 }: {
   ei: number
@@ -386,6 +416,8 @@ function ExerciseCard({
   onSwap: () => void
   onSwapTo: (exId: string) => void
   onInfo: () => void
+  onPlates: (weight: number) => void
+  canPlates: boolean
   nested: boolean
 }) {
   const entry = session.entries[ei]
@@ -409,7 +441,10 @@ function ExerciseCard({
   const advice = slot.role === 'backoff' ? null : adviceFor(entry, others, settings)
   const nextAdvice = allWorkDone && slot.role !== 'backoff' && !session.deload ? adviceFor(entry, others, settings, { includeCurrent: session }) : null
   const pain = isActive ? painFor(entry, others) : null
-  const painSwap = pain ? (slot.swaps ?? []).find((x) => x !== entry.exerciseId) ?? suggestedSwaps(slot, entry.exerciseId)[0] : undefined
+  // Pijn gemeld bij de check-in van vandaag, op een plek die deze oefening belast?
+  const todayPain = isActive ? (session.checkin?.pain ?? []).filter((p) => stressedBy(entry.exerciseId).includes(p)) : []
+  const painSwap =
+    pain || todayPain.length ? (slot.swaps ?? []).find((x) => x !== entry.exerciseId) ?? suggestedSwaps(slot, entry.exerciseId)[0] : undefined
   const pr = prIndex(entry, others)
 
   // Back-off: gewicht volgt de topset van vandaag
@@ -466,7 +501,7 @@ function ExerciseCard({
   let workN = 0
 
   return (
-    <div className={cx('rounded-2xl bg-card p-3', nested && 'rounded-[1.25rem]')}>
+    <div className={cx('shadow-card rounded-3xl bg-card p-3', nested && 'rounded-[1.4rem]')}>
       <div className="mb-2 flex items-start gap-2 px-1">
         {slot.ss && <span className="mt-0.5 rounded-lg bg-info/20 px-2 py-0.5 text-base font-black text-info">{slot.ss}</span>}
         <div className="min-w-0 flex-1">
@@ -501,11 +536,18 @@ function ExerciseCard({
 
       {note && <div className="mb-2 rounded-xl bg-info/10 px-3 py-2 text-sm text-info">📝 {note}</div>}
 
-      {pain && (
-        <div className={cx('mb-2 rounded-xl px-3 py-2', pain.streak >= 2 ? 'bg-bad/15 text-bad' : 'bg-warn/10 text-warn')}>
-          <div className="font-semibold">
-            {pain.streak >= 2 ? '2× na elkaar pijn' : 'Vorige keer pijn'}: {pain.pains.map((p) => PAIN_LABEL[p].toLowerCase()).join(', ')}
-          </div>
+      {(pain || todayPain.length > 0) && (
+        <div className={cx('mb-2 rounded-2xl px-3 py-2', pain?.streak === 2 || todayPain.length ? 'bg-bad/12 text-bad' : 'bg-warn/10 text-warn')}>
+          {todayPain.length > 0 && (
+            <div className="font-semibold">
+              ⚠️ Je meldde vandaag {todayPain.map((p) => PAIN_LABEL[p].toLowerCase()).join(', ')}: deze oefening belast die plek. Ga lichter of wissel.
+            </div>
+          )}
+          {pain && (
+            <div className="font-semibold">
+              {pain.streak >= 2 ? '2× na elkaar pijn' : 'Vorige keer pijn'}: {pain.pains.map((p) => PAIN_LABEL[p].toLowerCase()).join(', ')}
+            </div>
+          )}
           {painSwap && (
             <button type="button" className="mt-2 h-11 w-full rounded-lg bg-card2 px-3 text-left font-semibold text-ink" onClick={() => onSwapTo(painSwap)}>
               ⇄ Wissel naar {exerciseName(painSwap)}
@@ -527,19 +569,19 @@ function ExerciseCard({
       </div>
 
       {isActive && !allWorkDone && (backoffText || advice) && (
-        <div className="mb-2 flex items-center gap-2 rounded-xl bg-acc/10 px-3 py-2">
-          <div className={cx('flex-1 text-base font-semibold', advice?.kind === 'decrease' ? 'text-warn' : 'text-acc')}>
+        <div className={cx('mb-2 flex items-center gap-2 rounded-2xl px-3 py-2', advice?.kind === 'decrease' ? 'bg-warn/10' : advice?.kind === 'increase' ? 'bg-good/10' : 'bg-info/10')}>
+          <div className={cx('flex-1 text-base font-semibold', advice?.kind === 'decrease' ? 'text-warn' : advice?.kind === 'increase' ? 'text-good' : 'text-info')}>
             {backoffText ?? (session.deload ? 'Deload: gewicht al lager voorgevuld' : `Advies: ${advice!.text}`)}
           </div>
           {!backoffText && !session.deload && advice?.weight != null && (advice.kind === 'increase' || advice.kind === 'decrease') && firstWork?.weight !== advice.weight && (
-            <button type="button" className="h-11 shrink-0 rounded-lg bg-acc px-3 font-bold text-acc-ink" onClick={applyAdvice}>
+            <button type="button" className="bg-brand h-11 shrink-0 rounded-xl px-3 font-bold text-white" onClick={applyAdvice}>
               Toepassen
             </button>
           )}
         </div>
       )}
       {nextAdvice && (
-        <div className={cx('mb-2 rounded-xl px-3 py-2 font-semibold', nextAdvice.kind === 'decrease' ? 'bg-warn/10 text-warn' : 'bg-acc/10 text-acc')}>
+        <div className={cx('mb-2 rounded-xl px-3 py-2 font-semibold', nextAdvice.kind === 'decrease' ? 'bg-warn/10 text-warn' : 'bg-good/10 text-good')}>
           Volgende keer: {nextAdvice.text}
         </div>
       )}
@@ -562,6 +604,7 @@ function ExerciseCard({
               isLastWork={si === lastWorkIdx}
               prev={s.kind === 'work' ? prevSets[workN - 1] : undefined}
               isPR={si === pr}
+              onPlates={canPlates && s.weight != null ? () => onPlates(s.weight!) : undefined}
               onFocus={() => setFocus({ e: ei, s: si })}
               onChange={(p) => setPatch(si, p)}
               onCheck={() => onCheck(ei, si)}

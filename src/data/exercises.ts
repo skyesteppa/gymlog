@@ -374,3 +374,16 @@ export function exerciseImage(ex: Exercise, frame: 0 | 1): string | null {
   if (!ex.img) return null
   return `${import.meta.env.BASE_URL}ex/${ex.img}-${frame}.webp`
 }
+
+/** Welke oefeningen een gevoelige plek belasten (voor waarschuwingen na de check-in). */
+export const STRESS: Record<'knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols', string[]> = {
+  knie: ['leg-press', 'leg-press-high', 'hack-squat', 'box-squat', 'leg-ext', 'leg-ext-1'],
+  onderrug: ['db-rdl', 'back-ext', 'box-squat', 'leg-press', 'hack-squat', 'cable-crunch', 'standing-calf', 'hip-thrust'],
+  schouder: ['bench', 'paused-bench', 'db-bench', 'incline-db', 'seated-db-press', 'machine-shoulder-press', 'db-lateral', 'cable-lateral', 'cable-fly', 'pec-deck', 'pullup', 'lat-pulldown', 'oh-cable-ext'],
+  elleboog: ['skullcrusher', 'oh-cable-ext', 'pushdown', 'rope-pushdown', 'vbar-pushdown', 'ez-curl', 'preacher-curl', 'cable-curl', 'incline-db-curl', 'bayesian-curl', 'pullup'],
+  pols: ['bench', 'paused-bench', 'ez-curl', 'skullcrusher', 'db-bench'],
+}
+
+export function stressedBy(exId: string): ('knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols')[] {
+  return (Object.keys(STRESS) as (keyof typeof STRESS)[]).filter((k) => STRESS[k].includes(exId))
+}

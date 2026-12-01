@@ -2,7 +2,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { DEFAULT_INCREMENT, EXERCISES } from '../data/exercises'
-import { START_WEIGHTS } from '../data/program'
+import { START_WEIGHTS, type Workout } from '../data/program'
+import type { ThemePref } from './theme'
 
 export interface Settings {
   onboarded: boolean
@@ -18,6 +19,26 @@ export interface Settings {
   pullupAssist: boolean
   /** Vaste notitie per oefening (bv. "zitting 4") */
   exNotes: Record<string, string>
+  theme: ThemePref
+  /** Doel voor je lichaamsgewicht */
+  goal: Goal
+  /** Gewenst tempo in % lichaamsgewicht per week [min, max] */
+  rate: [number, number]
+  /** Gewicht van de stang voor de schijvencalculator */
+  barWeight: number
+  /** Eigen versie van het schema (null = standaard) */
+  program: Workout[] | null
+  /** Deload-voorstel weggeklikt voor deze week (maandag als sleutel) */
+  deloadDismissed: string | null
+  /** Weekrapport gezien (maandag van de week waarover het rapport gaat) */
+  reportSeen: string | null
+}
+
+export type Goal = 'opbouwen' | 'behouden' | 'afvallen'
+export const GOAL_RATE: Record<Goal, [number, number]> = {
+  opbouwen: [0.25, 0.5],
+  behouden: [-0.1, 0.1],
+  afvallen: [-1, -0.5],
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,6 +52,13 @@ export const DEFAULT_SETTINGS: Settings = {
   lastBackup: null,
   pullupAssist: true,
   exNotes: {},
+  theme: 'licht',
+  goal: 'opbouwen',
+  rate: GOAL_RATE.opbouwen,
+  barWeight: 20,
+  program: null,
+  deloadDismissed: null,
+  reportSeen: null,
 }
 
 export async function loadSettings(): Promise<Settings> {

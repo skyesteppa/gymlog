@@ -7,13 +7,13 @@ export function cx(...c: (string | false | null | undefined)[]) {
 
 export function Card({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
   return (
-    <div className={cx('rounded-2xl bg-card p-4', onClick && 'active:bg-card2', className)} onClick={onClick}>
+    <div className={cx('shadow-card rounded-3xl bg-card p-4', onClick && 'cursor-pointer active:scale-[0.99] active:bg-card2', className)} onClick={onClick}>
       {children}
     </div>
   )
 }
 
-type BtnVariant = 'primary' | 'soft' | 'ghost' | 'danger' | 'outline'
+type BtnVariant = 'primary' | 'soft' | 'ghost' | 'danger' | 'outline' | 'white'
 
 export function Btn({
   variant = 'soft',
@@ -22,15 +22,16 @@ export function Btn({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant }) {
   const styles: Record<BtnVariant, string> = {
-    primary: 'bg-acc text-acc-ink font-bold active:brightness-90',
+    primary: 'bg-brand shadow-glow text-white font-extrabold active:brightness-90',
     soft: 'bg-card2 text-ink active:bg-line',
     ghost: 'bg-transparent text-mute active:bg-card2',
-    danger: 'bg-bad/15 text-bad active:bg-bad/25',
+    danger: 'bg-bad/12 text-bad active:bg-bad/25',
     outline: 'border border-line text-ink active:bg-card2',
+    white: 'bg-white text-[#151833] font-extrabold active:bg-white/85',
   }
   return (
     <button
-      className={cx('min-h-12 rounded-xl px-4 text-base font-semibold disabled:opacity-40', styles[variant], className)}
+      className={cx('min-h-12 rounded-2xl px-4 text-base font-semibold transition-transform active:scale-[0.98] disabled:opacity-40', styles[variant], className)}
       {...rest}
     >
       {children}
@@ -38,10 +39,11 @@ export function Btn({
   )
 }
 
-export function Chip({ children, tone = 'mute', className }: { children: ReactNode; tone?: 'mute' | 'acc' | 'warn' | 'info' | 'bad'; className?: string }) {
+export function Chip({ children, tone = 'mute', className }: { children: ReactNode; tone?: 'mute' | 'acc' | 'warn' | 'info' | 'bad' | 'good'; className?: string }) {
   const tones = {
     mute: 'bg-card2 text-mute',
-    acc: 'bg-acc/15 text-acc',
+    acc: 'bg-acc/12 text-acc',
+    good: 'bg-good/12 text-good',
     warn: 'bg-warn/15 text-warn',
     info: 'bg-info/15 text-info',
     bad: 'bg-bad/15 text-bad',
@@ -129,12 +131,12 @@ export function Stepper({
 
 export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex rounded-xl bg-card p-1">
+    <div className="shadow-card flex rounded-2xl bg-card p-1">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
-          className={cx('min-h-11 flex-1 rounded-lg text-base font-semibold', o.value === value ? 'bg-card2 text-ink' : 'text-mute')}
+          className={cx('min-h-11 flex-1 rounded-xl text-base font-bold transition-colors', o.value === value ? 'bg-brand text-white' : 'text-mute')}
           onClick={() => onChange(o.value)}
         >
           {o.label}
@@ -147,7 +149,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/50 backdrop-blur-[2px]" onClick={onClose}>
       <div
         className="animate-sheet pb-safe flex max-h-[88vh] flex-col rounded-t-3xl bg-card"
         onClick={(e) => e.stopPropagation()}
@@ -173,7 +175,7 @@ export function Toggle({ checked, onChange, label, sub }: { checked: boolean; on
         <span className="block text-base font-semibold">{label}</span>
         {sub && <span className="block text-sm text-mute">{sub}</span>}
       </span>
-      <span className={cx('relative h-8 w-14 shrink-0 rounded-full transition-colors', checked ? 'bg-acc' : 'bg-line')}>
+      <span className={cx('relative h-8 w-14 shrink-0 rounded-full transition-colors', checked ? 'bg-good' : 'bg-line')}>
         <span className={cx('absolute top-1 h-6 w-6 rounded-full bg-white transition-all', checked ? 'left-7' : 'left-1')} />
       </span>
     </button>
@@ -189,17 +191,37 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
   )
 }
 
-export function ScreenHeader({ title, sub, left, right }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode }) {
+/**
+ * Kleurrijke kopbalk (ook achter de statusbalk van de iPhone, waar de tekst altijd wit is).
+ * color = effen kleur (bv. de kleur van een training); zonder kleur: het merk-verloop.
+ */
+export function ScreenHeader({ title, sub, left, right, color }: { title: string; sub?: string; left?: ReactNode; right?: ReactNode; color?: string }) {
   return (
-    <header className="pt-safe sticky top-0 z-30 border-b border-line/60 bg-bg/95 px-4 pb-3 backdrop-blur">
+    <header className={cx('pt-safe sticky top-0 z-30 px-4 pb-3 text-white shadow-lg', !color && 'bg-brand')} style={color ? { background: color } : undefined}>
       <div className="flex items-center gap-2">
         {left}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-extrabold">{title}</h1>
-          {sub && <p className="truncate text-sm text-mute">{sub}</p>}
+          <h1 className="truncate text-2xl font-black">{title}</h1>
+          {sub && <p className="truncate text-sm font-medium text-white/85">{sub}</p>}
         </div>
         {right}
       </div>
     </header>
   )
 }
+
+/** Grote kopbalk voor de hoofdschermen, met afgeronde onderkant. */
+export function HeroHeader({ title, children, color }: { title: ReactNode; children?: ReactNode; color?: string }) {
+  return (
+    <div className={cx('pt-safe rounded-b-[2rem] px-5 pb-6 text-white shadow-lg', !color && 'bg-brand')} style={color ? { background: color } : undefined}>
+      <h1 className="mt-2 text-3xl font-black tracking-tight">{title}</h1>
+      {children}
+    </div>
+  )
+}
+
+export const BackButton = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" aria-label="Terug" className="-ml-1 h-11 w-11 rounded-xl text-3xl text-white/90 active:bg-white/15" onClick={onClick}>
+    ‹
+  </button>
+)
