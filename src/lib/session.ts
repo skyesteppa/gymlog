@@ -1,11 +1,11 @@
 // Een nieuwe training aanmaken, voorgevuld met wat je vorige keer deed.
 import { EXERCISES, modeOf } from '../data/exercises'
 import { SLOT_BY_ID, WORKOUT_BY_ID, type Slot, type WorkoutId } from '../data/program'
-import { db, type Entry, type LoggedSet, type Session, type Target } from '../db'
+import { db, type Entry, type LoggedSet, type Pain, type Session, type Target } from '../db'
 import { cycleInfo, DELOAD_FACTOR, exerciseForWeek, targetFor } from './cycle'
 import { todayISO } from './dates'
-import { floorTo } from './format'
-import { advise, type Advice, type HistoryItem, workSets } from './progression'
+import { epley, floorTo, fmtNum } from './format'
+import { advise, type Advice, effectiveLoad, type HistoryItem, workSets } from './progression'
 import { incrementFor, type Settings } from './settings'
 
 export interface HistRecord {
@@ -150,7 +150,58 @@ export function adviceFor(
   }
   // Alleen sessies met dezelfde modus (assisted vs verzwaard) vergelijken
   hist = hist.filter((h) => modeOf(h.entry.exerciseId, h.entry.assist) === mode)
-  return advise(toHistoryItems(hist), mode, inc, entry.target)
+  // Komt de historiek uit een andere training (andere rep-range)? Dan het huidige doel gebruiken.
+  const items: HistoryItem[] = hist.map((h) => ({
+    sets: h.entry.sets,
+    target: h.entry.slotId === entry.slotId ? h.entry.target : entry.target,
+  }))
+  const adv = advise(items, mode, inc, entry.target)
+  if (adv.kind === 'first') {
+    const w = entry.sets.find((s) => s.kind === 'work')?.weight
+    if (w != null && (mode === 'weight' || mode === 'assist')) {
+      const t = entry.target
+      return { ...adv, text: `Eerste keer: start met ${fmtNum(w)} kg${mode === 'assist' ? ' assistentie' : ''}, mik op ${t.repMin}–${t.repMax} reps` }
+    }
+  }
+  return adv
+}
+
+export interface PainInfo {
+  pains: Pain[]
+  /** Aantal sessies na elkaar met pijn (max 2 bekeken) */
+  streak: number
+}
+
+/** Had je vorige keer(en) pijn bij deze oefening op deze plek? */
+export function painFor(entry: Entry, sessions: Session[]): PainInfo | null {
+  const hist = historyFor(sessions, entry.exerciseId, entry.slotId, { includeDeload: true }).slice(0, 2)
+  const first = hist[0]?.entry.pain
+  if (!first?.length) return null
+  const second = hist[1]?.entry.pain
+  return { pains: first, streak: second?.length ? 2 : 1 }
+}
+
+/** Hoogste geschatte 1RM (of reps/seconden) ooit voor een oefening, vóór deze sessie. */
+export function bestEver(sessions: Session[], exerciseId: string, mode: ReturnType<typeof modeOf>): number | null {
+  let best: number | null = null
+  for (const s of sessions) {
+    for (const e of s.entries) {
+      if (e.exerciseId !== exerciseId || modeOf(e.exerciseId, e.assist) !== mode) continue
+      for (const x of workSets(e.sets)) {
+        const v = setValue(x, mode)
+        if (v != null && (best == null || v > best)) best = v
+      }
+    }
+  }
+  return best
+}
+
+/** Waarde van een set voor records: e1RM bij gewicht/assistentie, anders reps of seconden. */
+export function setValue(s: LoggedSet, mode: ReturnType<typeof modeOf>): number | null {
+  if (!s.reps) return null
+  if (mode === 'reps' || mode === 'time') return s.reps
+  if (s.weight == null) return null
+  return Math.round(epley(effectiveLoad(s.weight, mode), s.reps) * 10) / 10
 }
 
 export function slotOf(entry: Entry): Slot {

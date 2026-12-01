@@ -1,14 +1,15 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
 import { LineChartCard } from '../components/Chart'
 import { fmtSet } from '../components/SetRow'
-import { Card, SectionTitle, ScreenHeader } from '../components/ui'
-import { exerciseName } from '../data/exercises'
+import { Card, SectionTitle, ScreenHeader, Segmented } from '../components/ui'
+import { exerciseName, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
 import { WORKOUT_BY_ID } from '../data/program'
-import { db } from '../db'
-import { fmtDay } from '../lib/dates'
+import { db, type Session } from '../db'
+import { addDays, fmtDay, mondayOf, toISO } from '../lib/dates'
 import { fmtNum } from '../lib/format'
 import { loadDoneSessions } from '../lib/session'
-import { exercisePoints, type Point } from '../lib/stats'
+import { exercisePoints, muscleSets, type Point } from '../lib/stats'
 
 export interface ExerciseRef {
   exerciseId: string
@@ -52,6 +53,8 @@ export function Charts({ onOpen }: { onOpen: (r: ExerciseRef) => void }) {
   return (
     <div className="pt-safe px-4 pb-48">
       <h1 className="mt-2 text-3xl font-black">Grafieken</h1>
+
+      <MuscleVolume sessions={sessions} />
 
       <SectionTitle>Hoofdlifts</SectionTitle>
       <div className="grid grid-cols-2 gap-2">
@@ -99,6 +102,55 @@ export function Charts({ onOpen }: { onOpen: (r: ExerciseRef) => void }) {
         ))}
       </div>
     </div>
+  )
+}
+
+/** Werksets per spiergroep per week, met de richtzone van 10–20 sets. */
+function MuscleVolume({ sessions }: { sessions: Session[] }) {
+  const [which, setWhich] = useState<'nu' | 'vorige'>('nu')
+  const mon = mondayOf(new Date())
+  const from = toISO(which === 'nu' ? mon : addDays(mon, -7))
+  const to = toISO(addDays(which === 'nu' ? mon : addDays(mon, -7), 6))
+  const sets = muscleSets(sessions, from, to)
+  const MAX = 24
+  const LOW = 10
+  const HIGH = 20
+  return (
+    <>
+      <SectionTitle>Sets per spiergroep</SectionTitle>
+      <Card>
+        <div className="mb-3">
+          <Segmented
+            value={which}
+            onChange={setWhich}
+            options={[
+              { value: 'nu', label: 'Deze week' },
+              { value: 'vorige', label: 'Vorige week' },
+            ]}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          {MUSCLE_ORDER.map((m) => {
+            const v = sets[m]
+            const pct = Math.min(100, (v / MAX) * 100)
+            return (
+              <div key={m} className="flex items-center gap-2">
+                <span className="w-24 shrink-0 text-sm text-mute">{MUSCLE_LABEL[m]}</span>
+                <div className="relative h-6 flex-1 overflow-hidden rounded-md bg-bg">
+                  {/* richtzone 10–20 sets */}
+                  <div className="absolute inset-y-0 bg-card2" style={{ left: `${(LOW / MAX) * 100}%`, width: `${((HIGH - LOW) / MAX) * 100}%` }} />
+                  <div className="absolute inset-y-1 left-0 rounded-r bg-[#74a61a]" style={{ width: `${pct}%` }} />
+                </div>
+                <span className="w-10 shrink-0 text-right font-bold">{fmtNum(v)}</span>
+              </div>
+            )
+          })}
+        </div>
+        <p className="mt-3 text-sm text-mute">
+          Grijze zone = 10–20 werksets per week, een gangbare richtlijn voor spiergroei. Hoofdspier telt als 1 set, meewerkende spier als ½.
+        </p>
+      </Card>
+    </>
   )
 }
 
@@ -157,6 +209,22 @@ export function ExerciseDetail({ refEx, onBack }: { refEx: ExerciseRef; onBack: 
             <LineChartCard data={data} series={[{ key: 'best', name: mode === 'time' ? 'Seconden' : 'Reps' }]} unit={mode === 'time' ? 's' : 'reps'} />
           </Card>
         )}
+
+        {(() => {
+          const key = weighted ? 'e1rm' : 'best'
+          const best = chartPts.reduce<Point | null>((a, p) => ((p[key] ?? -1) > ((a?.[key] as number | null) ?? -1) ? p : a), null)
+          if (!best) return null
+          return (
+            <Card className="border border-warn/40">
+              <div className="text-sm font-semibold text-warn">🏆 Persoonlijk record</div>
+              <div className="text-xl font-black">{bestText(best)}</div>
+              <div className="text-sm text-mute">
+                {weighted && best.e1rm != null ? `e1RM ${fmtNum(best.e1rm)} kg · ` : ''}
+                {fmtDay(best.date)}
+              </div>
+            </Card>
+          )
+        })()}
 
         <SectionTitle>Historiek</SectionTitle>
         {pts.length === 0 && <p className="px-1 text-mute">Nog geen sessies.</p>}

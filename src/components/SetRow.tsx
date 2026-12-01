@@ -15,13 +15,19 @@ export function fmtSet(s: LoggedSet, mode: Mode): string {
 interface Props {
   set: LoggedSet
   label: string
+  /** Naam van de oefening, zichtbaar in de open set (zodat je altijd weet waar je bent) */
+  title: string
+  /** "set 2 van 3" */
+  position: string
   mode: Mode
   equip: Equip
   inc: number
   target: Target
   focused: boolean
   isLastWork: boolean
-  readOnly?: boolean
+  /** Wat je vorige keer deed in deze set */
+  prev?: LoggedSet
+  isPR?: boolean
   onFocus: () => void
   onChange: (patch: Partial<LoggedSet>) => void
   onCheck: () => void
@@ -29,7 +35,7 @@ interface Props {
   onRemove?: () => void
 }
 
-export function SetRow({ set, label, mode, equip, inc, target, focused, isLastWork, onFocus, onChange, onCheck, onUncheck, onRemove }: Props) {
+export function SetRow({ set, label, title, position, mode, equip, inc, target, focused, isLastWork, prev, isPR, onFocus, onChange, onCheck, onUncheck, onRemove }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -42,10 +48,7 @@ export function SetRow({ set, label, mode, equip, inc, target, focused, isLastWo
       <button
         type="button"
         onClick={onFocus}
-        className={cx(
-          'flex min-h-13 w-full items-center gap-3 rounded-xl px-3 text-left',
-          set.done ? 'bg-acc/10' : 'bg-bg/60',
-        )}
+        className={cx('flex min-h-13 w-full items-center gap-3 rounded-xl px-3 text-left', set.done ? 'bg-acc/10' : 'bg-bg/60')}
       >
         <span
           className={cx(
@@ -56,6 +59,7 @@ export function SetRow({ set, label, mode, equip, inc, target, focused, isLastWo
           {set.done ? '✓' : label}
         </span>
         <span className={cx('flex-1 text-lg font-semibold', set.done ? 'text-ink' : 'text-mute')}>{fmtSet(set, mode)}</span>
+        {isPR && <span className="rounded-md bg-warn/20 px-1.5 text-sm font-black text-warn">🏆 PR</span>}
         {set.rir != null && <span className="text-sm font-semibold text-mute">RIR {set.rir}</span>}
         {warm && <span className="text-xs font-bold text-warn">OPWARM</span>}
       </button>
@@ -68,17 +72,26 @@ export function SetRow({ set, label, mode, equip, inc, target, focused, isLastWo
 
   return (
     <div ref={ref} className={cx('scroll-mt-24 rounded-2xl border-2 p-3', warm ? 'border-warn/60 bg-bg' : 'border-acc/70 bg-bg')}>
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-lg font-bold">
-          {warm ? `Opwarmset ${label.replace('W', '')}` : `Set ${label}`}
-          {set.done && <span className="ml-2 text-acc">✓</span>}
-        </span>
-        {!warm && (
-          <span className="text-sm text-mute">
-            doel {fmtRange(target.repMin, target.repMax)}
-            {target.unit === 'sec' ? ' s' : ''}
-            {target.rirMin != null && ` · RIR ${fmtRange(target.rirMin, target.rirMax)}`}
+      <div className="mb-2">
+        <div className="truncate text-base font-bold text-acc">{title}</div>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-lg font-bold">
+            {warm ? `Opwarmset ${label.replace('W', '')}` : position}
+            {set.done && <span className="ml-2 text-acc">✓</span>}
           </span>
+          {!warm && (
+            <span className="text-sm text-mute">
+              doel {fmtRange(target.repMin, target.repMax)}
+              {target.unit === 'sec' ? ' s' : ''}
+              {target.rirMin != null && ` · RIR ${fmtRange(target.rirMin, target.rirMax)}`}
+            </span>
+          )}
+        </div>
+        {prev && !warm && (
+          <div className="text-sm text-mute">
+            Vorige keer: {fmtSet(prev, mode)}
+            {prev.rir != null ? ` · RIR ${prev.rir}` : ''}
+          </div>
         )}
       </div>
 
@@ -106,10 +119,7 @@ export function SetRow({ set, label, mode, equip, inc, target, focused, isLastWo
                 key={n}
                 type="button"
                 onClick={() => onChange({ rir: set.rir === n ? null : n })}
-                className={cx(
-                  'h-13 rounded-xl text-2xl font-bold',
-                  set.rir === n ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink active:bg-line',
-                )}
+                className={cx('h-13 rounded-xl text-2xl font-bold', set.rir === n ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink active:bg-line')}
               >
                 {n === 4 ? '4+' : n}
               </button>
@@ -123,23 +133,16 @@ export function SetRow({ set, label, mode, equip, inc, target, focused, isLastWo
           <button type="button" className="h-14 flex-1 rounded-xl bg-card2 text-lg font-bold text-mute" onClick={onUncheck}>
             Ongedaan maken
           </button>
-          {onRemove && (
-            <button type="button" className="h-14 rounded-xl bg-bad/15 px-4 text-lg font-bold text-bad" onClick={onRemove}>
-              Wis
-            </button>
-          )}
         </div>
       ) : (
-        <div className="flex gap-2">
-          <button type="button" className="h-16 flex-1 rounded-xl bg-acc text-xl font-black text-acc-ink active:brightness-90" onClick={onCheck}>
-            ✓ Set klaar
-          </button>
-          {onRemove && (
-            <button type="button" aria-label="Set verwijderen" className="h-16 rounded-xl bg-card2 px-4 text-lg font-bold text-mute" onClick={onRemove}>
-              Wis
-            </button>
-          )}
-        </div>
+        <button type="button" className="h-16 w-full rounded-xl bg-acc text-xl font-black text-acc-ink active:brightness-90" onClick={onCheck}>
+          ✓ Set klaar
+        </button>
+      )}
+      {warm && onRemove && !set.done && (
+        <button type="button" className="mt-2 h-11 w-full rounded-xl text-base font-semibold text-mute active:bg-card2" onClick={onRemove}>
+          Opwarmset overslaan
+        </button>
       )}
     </div>
   )

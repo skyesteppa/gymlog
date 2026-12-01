@@ -1,5 +1,5 @@
 // Cijfers voor grafieken: beste set en geschatte 1RM per sessie.
-import { modeOf, type Mode } from '../data/exercises'
+import { EXERCISES, modeOf, MUSCLE_ORDER, type Mode, type Muscle } from '../data/exercises'
 import type { BodyWeight, LoggedSet, Session } from '../db'
 import { mondayOf, parseISO, toISO } from './dates'
 import { epley } from './format'
@@ -58,6 +58,25 @@ export function exercisePoints(sessions: Session[], exerciseId: string, bw: Body
       }
       out.push({ sessionId: s.id!, date: s.date, workout: s.workout, week: s.week, deload: s.deload, mode, sets: e.sets, best, bestReps, e1rm })
       break // één punt per sessie
+    }
+  }
+  return out
+}
+
+/**
+ * Werksets per spiergroep in een periode [from, to] (YYYY-MM-DD).
+ * Primaire spier telt als 1 set, secundaire als ½ set.
+ */
+export function muscleSets(sessions: Session[], from: string, to: string): Record<Muscle, number> {
+  const out = Object.fromEntries(MUSCLE_ORDER.map((m) => [m, 0])) as Record<Muscle, number>
+  for (const s of sessions) {
+    if (s.status !== 'done' || s.date < from || s.date > to) continue
+    for (const e of s.entries) {
+      const ex = EXERCISES[e.exerciseId]
+      if (!ex) continue
+      const n = workSets(e.sets).length
+      for (const m of ex.primary) out[m] += n
+      for (const m of ex.secondary ?? []) out[m] += n / 2
     }
   }
   return out

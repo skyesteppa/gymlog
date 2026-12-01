@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { EXERCISE_LIST, exerciseName } from '../data/exercises'
+import { EXERCISE_LIST, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
 import { suggestedSwaps, type Slot } from '../data/program'
 import { Sheet } from './ui'
 
@@ -7,7 +7,8 @@ export function SwapSheet({ slot, current, onPick, onClose }: { slot: Slot | nul
   const [q, setQ] = useState('')
   if (!slot) return null
   const suggested = suggestedSwaps(slot, current)
-  const all = EXERCISE_LIST.filter((e) => e.id !== current && e.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const query = q.trim().toLowerCase()
+  const all = EXERCISE_LIST.filter((e) => e.id !== current && e.name.toLowerCase().includes(query))
 
   const Row = ({ id, hint }: { id: string; hint?: string }) => (
     <button
@@ -28,7 +29,7 @@ export function SwapSheet({ slot, current, onPick, onClose }: { slot: Slot | nul
       <p className="mb-3 text-mute">
         Nu: <span className="font-semibold text-ink">{exerciseName(current)}</span>. De wissel geldt alleen voor deze training.
       </p>
-      {suggested.length > 0 && (
+      {suggested.length > 0 && !query && (
         <>
           <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Voorgesteld</h3>
           <div className="mb-4 flex flex-col gap-2">
@@ -40,16 +41,25 @@ export function SwapSheet({ slot, current, onPick, onClose }: { slot: Slot | nul
       )}
       <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Alle oefeningen</h3>
       <input
-        className="mb-2 h-12 w-full rounded-xl bg-bg px-4 text-ink outline-none focus:ring-2 focus:ring-acc"
+        className="mb-3 h-12 w-full rounded-xl bg-bg px-4 text-ink outline-none focus:ring-2 focus:ring-acc"
         placeholder="Zoek…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      <div className="flex flex-col gap-2">
-        {all.map((e) => (
-          <Row key={e.id} id={e.id} />
-        ))}
-      </div>
+      {MUSCLE_ORDER.map((m) => {
+        const group = all.filter((e) => e.primary[0] === m)
+        if (!group.length) return null
+        return (
+          <div key={m} className="mb-3">
+            <div className="mb-1.5 px-1 text-sm font-bold text-acc">{MUSCLE_LABEL[m]}</div>
+            <div className="flex flex-col gap-2">
+              {group.map((e) => (
+                <Row key={e.id} id={e.id} />
+              ))}
+            </div>
+          </div>
+        )
+      })}
     </Sheet>
   )
 }

@@ -91,7 +91,7 @@ export const WORKOUTS: Workout[] = [
     id: 'lower',
     name: 'Lower',
     slots: [
-      { id: 'low-squat', ex: 'hack-squat', sets: 3, reps: [8, 12], rir: [1, 2], rest: [180, 180], swaps: ['leg-press', 'leg-press-high', 'box-squat'] },
+      { id: 'low-squat', ex: 'hack-squat', sets: 3, reps: [8, 12], rir: [1, 2], rest: [180, 180], swaps: ['leg-press-high', 'box-squat', 'leg-press'] },
       { id: 'low-hip', ex: 'hip-thrust', sets: 3, reps: [6, 10], rir: [1, 2], rest: [120, 180], swaps: ['machine-hip-thrust', 'glute-bridge'] },
       { id: 'low-curl', ex: 'lying-leg-curl', exB: 'seated-leg-curl', sets: 3, reps: [10, 15], rir: [1, 1], star: true, rest: [90, 90] },
       { id: 'low-ext', ex: 'leg-ext', exB: 'leg-ext-1', sets: 2, reps: [12, 15], rir: [1, 1], rest: [90, 90], swaps: ['spanish-squat'], note: 'Alleen als pijnvrij' },

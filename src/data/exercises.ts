@@ -1,89 +1,332 @@
 // Alle oefeningen die de app kent. Het schema (program.ts) verwijst naar deze id's.
+// Beelden: free-exercise-db (publiek domein, The Unlicense), verkleind in public/ex/.
 
 export type Equip = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'legpress' | 'bodyweight' | 'time' | 'assist'
 
 /** Hoe een set ingevuld wordt: met gewicht, met assistentie, alleen reps of in seconden. */
 export type Mode = 'weight' | 'assist' | 'reps' | 'time'
 
+export type Muscle = 'borst' | 'rug' | 'schouders' | 'biceps' | 'triceps' | 'quads' | 'hamstrings' | 'billen' | 'kuiten' | 'buik'
+
+export const MUSCLE_LABEL: Record<Muscle, string> = {
+  borst: 'Borst',
+  rug: 'Rug',
+  schouders: 'Schouders',
+  biceps: 'Biceps',
+  triceps: 'Triceps',
+  quads: 'Quadriceps',
+  hamstrings: 'Hamstrings',
+  billen: 'Billen',
+  kuiten: 'Kuiten',
+  buik: 'Buik',
+}
+export const MUSCLE_ORDER: Muscle[] = ['borst', 'rug', 'schouders', 'biceps', 'triceps', 'quads', 'hamstrings', 'billen', 'kuiten', 'buik']
+
 export interface Exercise {
   id: string
   name: string
   equip: Equip
+  /** Korte techniektip */
   tip: string
+  /** Waar je zeker op moet letten */
+  cues: string[]
+  /** Spieren: primair (telt als 1 set) en secundair (telt als ½ set) */
+  primary: Muscle[]
+  secondary?: Muscle[]
+  /** Beeld in public/ex/<img>-0.webp en -1.webp */
+  img?: string
+  /** Beeld toont een gelijkaardige variant, niet exact deze oefening */
+  imgApprox?: boolean
   /** Pull-up: kan assisted (assistentie in kg) of verzwaard. */
   canAssist?: boolean
 }
 
 const list: Exercise[] = [
-  // Borst
-  { id: 'bench', name: 'Barbell bench press', equip: 'barbell', tip: 'Schouderbladen samen en omlaag, voeten stevig op de grond. Stang zakt naar de onderkant van je borst, ellebogen ongeveer 45°.' },
-  { id: 'paused-bench', name: 'Paused bench press (1 s pauze)', equip: 'barbell', tip: 'Laat de stang gecontroleerd zakken, hou 1 tel stil op de borst zonder te ontspannen en druk dan krachtig omhoog.' },
-  { id: 'db-bench', name: 'Dumbbell bench press', equip: 'dumbbell', tip: 'Dumbbells boven de borst, zak tot een lichte stretch, polsen recht. Spaart je schouders meer dan de stang.' },
-  { id: 'incline-db', name: 'Incline dumbbell press', equip: 'dumbbell', tip: 'Bank op ongeveer 30°. Zak gecontroleerd tot een stretch in de borst en druk omhoog en licht naar binnen.' },
-  { id: 'cable-fly', name: 'Cable fly', equip: 'cable', tip: 'Lichte buiging in de ellebogen, beweeg in een boog en knijp de borst samen. Rustig terug tot een stretch.' },
-  { id: 'pec-deck', name: 'Pec deck', equip: 'machine', tip: 'Schouders laag, armen in een boog naar elkaar toe, rustig terug tot een stretch.' },
+  // ---------- Borst ----------
+  {
+    id: 'bench', name: 'Barbell bench press', equip: 'barbell', primary: ['borst'], secondary: ['triceps', 'schouders'], img: 'Barbell_Bench_Press_-_Medium_Grip',
+    tip: 'Schouderbladen samen en omlaag, voeten stevig op de grond. Stang zakt naar de onderkant van je borst.',
+    cues: ['Schouderbladen samen en omlaag, borst omhoog: zo blijven je schouders veilig.', 'Stang raakt de onderkant van je borst, ellebogen ongeveer 45° (niet wijd uit).', 'Billen blijven op de bank; een kleine boog in je rug is oké, geen extreme brug.', 'Werk met een spotter of safety bars bij zware sets.'],
+  },
+  {
+    id: 'paused-bench', name: 'Paused bench press (1 s pauze)', equip: 'barbell', primary: ['borst'], secondary: ['triceps', 'schouders'], img: 'Barbell_Bench_Press_-_Medium_Grip', imgApprox: true,
+    tip: 'Laat de stang gecontroleerd zakken, hou 1 tel stil op de borst zonder te ontspannen en druk dan krachtig omhoog.',
+    cues: ['Echte pauze van 1 tel op je borst: niet laten stuiteren.', 'Blijf gespannen tijdens de pauze (schouderbladen vast, voeten duwen).', 'Rustig zakken, explosief omhoog.'],
+  },
+  {
+    id: 'db-bench', name: 'Dumbbell bench press', equip: 'dumbbell', primary: ['borst'], secondary: ['triceps', 'schouders'], img: 'Dumbbell_Bench_Press',
+    tip: 'Dumbbells boven de borst, zak tot een lichte stretch, polsen recht.',
+    cues: ['Zak tot een stretch in je borst, niet dieper dan comfortabel voor je schouders.', 'Polsen recht boven de ellebogen.', 'Leg de dumbbells na de set op je knieën en ga rechtop zitten, niet opzij laten vallen.'],
+  },
+  {
+    id: 'incline-db', name: 'Incline dumbbell press', equip: 'dumbbell', primary: ['borst'], secondary: ['schouders', 'triceps'], img: 'Incline_Dumbbell_Press',
+    tip: 'Bank op ongeveer 30°. Zak gecontroleerd tot een stretch in de borst en druk omhoog en licht naar binnen.',
+    cues: ['Bank op 30° (niet steiler: dan wordt het een schouderoefening).', 'Ellebogen licht onder de dumbbells, ongeveer 45° van je lichaam.', 'Gecontroleerd zakken tot een stretch, 2 tellen omlaag.'],
+  },
+  {
+    id: 'cable-fly', name: 'Cable fly', equip: 'cable', primary: ['borst'], img: 'Cable_Crossover',
+    tip: 'Lichte buiging in de ellebogen, beweeg in een boog en knijp de borst samen.',
+    cues: ['Ellebogen licht gebogen en vast: de beweging komt uit je schouders.', 'Stap naar voor zodat je in de stretch nog spanning hebt.', 'Borst omhoog, schouders laag (niet naar je oren).'],
+  },
+  {
+    id: 'pec-deck', name: 'Pec deck', equip: 'machine', primary: ['borst'], img: 'Butterfly',
+    tip: 'Schouders laag, armen in een boog naar elkaar toe, rustig terug tot een stretch.',
+    cues: ['Zitting zo hoog dat de handgrepen op borsthoogte zijn.', 'Rug tegen het kussen, schouders laag.', 'Laat de handgrepen niet tot ver achter je lichaam doorschieten.'],
+  },
 
-  // Schouders
-  { id: 'seated-db-press', name: 'Seated dumbbell press', equip: 'dumbbell', tip: 'Rug tegen de leuning, ribben omlaag. Druk omhoog zonder je onderrug hol te trekken.' },
-  { id: 'machine-shoulder-press', name: 'Machine shoulder press', equip: 'machine', tip: 'Zitting zo hoog dat de handgrepen op schouderhoogte starten. Rug tegen het kussen.' },
-  { id: 'db-lateral', name: 'Dumbbell lateral raise', equip: 'dumbbell', tip: 'Til opzij tot schouderhoogte, leid met je ellebogen, geen zwaai met je lichaam.' },
-  { id: 'cable-lateral', name: 'Cable lateral raise', equip: 'cable', tip: 'Kabel laag aan de andere kant, til opzij tot schouderhoogte. Constante spanning.' },
-  { id: 'rev-db-fly', name: 'Reverse dumbbell fly', equip: 'dumbbell', tip: 'Borst op een schuine bank (spaart je onderrug), armen opzij in een boog, knijp je achterste schouders.' },
-  { id: 'face-pull', name: 'Face pull', equip: 'cable', tip: 'Touw op ooghoogte, trek naar je gezicht met de ellebogen hoog, duimen naar achter.' },
-  { id: 'cable-rear-delt', name: 'Cable rear-delt fly', equip: 'cable', tip: 'Kabels gekruist op schouderhoogte, armen opzij en naar achter, schouders laag houden.' },
-  { id: 'reverse-pec-deck', name: 'Reverse pec deck', equip: 'machine', tip: 'Borst tegen het kussen, armen in een boog naar achter, knijp je achterste schouders.' },
+  // ---------- Schouders ----------
+  {
+    id: 'seated-db-press', name: 'Seated dumbbell press', equip: 'dumbbell', primary: ['schouders'], secondary: ['triceps'], img: 'Seated_Dumbbell_Press',
+    tip: 'Rug tegen de leuning, ribben omlaag. Druk omhoog zonder je onderrug hol te trekken.',
+    cues: ['Leuning bijna rechtop (75–85°), rug er stevig tegen.', 'Ribben omlaag, buik aanspannen: geen holle onderrug.', 'Dumbbells zakken tot ongeveer oorhoogte.'],
+  },
+  {
+    id: 'machine-shoulder-press', name: 'Machine shoulder press', equip: 'machine', primary: ['schouders'], secondary: ['triceps'], img: 'Machine_Shoulder_Military_Press',
+    tip: 'Zitting zo hoog dat de handgrepen op schouderhoogte starten. Rug tegen het kussen.',
+    cues: ['Handgrepen starten op schouderhoogte.', 'Rug blijft tegen het kussen, niet wegduwen met je onderrug.', 'Niet volledig op slot bovenaan, rustig terug.'],
+  },
+  {
+    id: 'db-lateral', name: 'Dumbbell lateral raise', equip: 'dumbbell', primary: ['schouders'], img: 'Side_Lateral_Raise',
+    tip: 'Til opzij tot schouderhoogte, leid met je ellebogen, geen zwaai met je lichaam.',
+    cues: ['Til tot schouderhoogte, niet hoger.', 'Leid met je ellebogen, pinken iets hoger dan duimen is niet nodig.', 'Geen zwaai: liever lichter en strikt.'],
+  },
+  {
+    id: 'cable-lateral', name: 'Cable lateral raise', equip: 'cable', primary: ['schouders'], img: 'Cable_Seated_Lateral_Raise', imgApprox: true,
+    tip: 'Kabel laag aan de andere kant, til opzij tot schouderhoogte. Constante spanning.',
+    cues: ['Kabel laag, aan de andere kant van je lichaam.', 'Licht voorovergebogen of houd je vast aan het rek voor stabiliteit.', 'Rustig terug: de kabel geeft ook onderaan spanning.'],
+  },
+  {
+    id: 'rev-db-fly', name: 'Reverse dumbbell fly', equip: 'dumbbell', primary: ['schouders'], secondary: ['rug'], img: 'Reverse_Flyes',
+    tip: 'Borst op een schuine bank (spaart je onderrug), armen opzij in een boog.',
+    cues: ['Doe het met je borst op een schuine bank: zo spaar je je onderrug.', 'Armen opzij in een boog, ellebogen licht gebogen.', 'Licht gewicht, knijp je achterste schouders.'],
+  },
+  {
+    id: 'face-pull', name: 'Face pull', equip: 'cable', primary: ['schouders'], secondary: ['rug'], img: 'Face_Pull',
+    tip: 'Touw op ooghoogte, trek naar je gezicht met de ellebogen hoog, duimen naar achter.',
+    cues: ['Touw op ooghoogte of iets hoger.', 'Trek naar je gezicht en draai je duimen naar achter.', 'Niet achterover leunen.'],
+  },
+  {
+    id: 'cable-rear-delt', name: 'Cable rear-delt fly', equip: 'cable', primary: ['schouders'], secondary: ['rug'], img: 'Cable_Rear_Delt_Fly',
+    tip: 'Kabels gekruist op schouderhoogte, armen opzij en naar achter, schouders laag houden.',
+    cues: ['Kabels op schouderhoogte, gekruist vastnemen.', 'Armen naar achter in een boog, schouders laag.', 'Niet trekken met je rug, alleen je achterste schouders.'],
+  },
+  {
+    id: 'reverse-pec-deck', name: 'Reverse pec deck', equip: 'machine', primary: ['schouders'], secondary: ['rug'], img: 'Reverse_Machine_Flyes',
+    tip: 'Borst tegen het kussen, armen in een boog naar achter.',
+    cues: ['Borst tegen het kussen, handgrepen op schouderhoogte.', 'Armen bijna gestrekt in een boog naar achter.', 'Schouders laag, niet opschrugen.'],
+  },
 
-  // Triceps
-  { id: 'skullcrusher', name: 'EZ-bar skull crusher', equip: 'barbell', tip: 'Ellebogen wijzen naar het plafond en blijven stil. Laat de stang zakken naar je voorhoofd of net erachter.' },
-  { id: 'pushdown', name: 'Triceps pushdown', equip: 'cable', tip: 'Ellebogen tegen je zij, strek volledig uit en kom rustig terug.' },
-  { id: 'oh-cable-ext', name: 'Overhead cable triceps extension', equip: 'cable', tip: 'Ribben omlaag, ellebogen naar voor. Strek boven je hoofd voor een diepe stretch.' },
-  { id: 'rope-pushdown', name: 'Rope triceps pushdown', equip: 'cable', tip: 'Ellebogen vast tegen je zij, trek het touw onderaan uit elkaar.' },
-  { id: 'vbar-pushdown', name: 'V-bar pushdown', equip: 'cable', tip: 'Ellebogen tegen je zij, volledig uitstrekken, rustig terug.' },
+  // ---------- Triceps ----------
+  {
+    id: 'skullcrusher', name: 'EZ-bar skull crusher', equip: 'barbell', primary: ['triceps'], img: 'EZ-Bar_Skullcrusher',
+    tip: 'Ellebogen wijzen naar het plafond en blijven stil. Laat de stang zakken naar je voorhoofd of net erachter.',
+    cues: ['Bovenarmen stil, ellebogen niet naar buiten laten uitwaaieren.', 'Laat de stang zakken tot net achter je hoofd.', 'Pijn aan de ellebogen? Wissel naar pushdown.'],
+  },
+  {
+    id: 'pushdown', name: 'Triceps pushdown', equip: 'cable', primary: ['triceps'], img: 'Triceps_Pushdown',
+    tip: 'Ellebogen tegen je zij, strek volledig uit en kom rustig terug.',
+    cues: ['Ellebogen tegen je zij, ze bewegen niet.', 'Volledig uitstrekken onderaan.', 'Niet over de stang hangen met je lichaamsgewicht.'],
+  },
+  {
+    id: 'oh-cable-ext', name: 'Overhead cable triceps extension', equip: 'cable', primary: ['triceps'], img: 'Cable_Rope_Overhead_Triceps_Extension',
+    tip: 'Ribben omlaag, ellebogen naar voor. Strek boven je hoofd voor een diepe stretch.',
+    cues: ['Stap naar voor in een lichte spreidstand voor stabiliteit.', 'Ribben omlaag: geen holle rug.', 'Ellebogen wijzen naar voor en blijven op dezelfde plek.'],
+  },
+  {
+    id: 'rope-pushdown', name: 'Rope triceps pushdown', equip: 'cable', primary: ['triceps'], img: 'Triceps_Pushdown_-_Rope_Attachment',
+    tip: 'Ellebogen vast tegen je zij, trek het touw onderaan uit elkaar.',
+    cues: ['Ellebogen tegen je zij.', 'Trek het touw onderaan uit elkaar.', 'Rustig terug tot je onderarmen horizontaal zijn.'],
+  },
+  {
+    id: 'vbar-pushdown', name: 'V-bar pushdown', equip: 'cable', primary: ['triceps'], img: 'Triceps_Pushdown_-_V-Bar_Attachment',
+    tip: 'Ellebogen tegen je zij, volledig uitstrekken, rustig terug.',
+    cues: ['Ellebogen tegen je zij.', 'Volledig uitstrekken onderaan.', 'Romp licht voorover, maar stil.'],
+  },
 
-  // Rug
-  { id: 'pullup', name: 'Pull-up', equip: 'assist', canAssist: true, tip: 'Start vanuit een volledige hang, schouders omlaag, trek je borst naar de stang.' },
-  { id: 'lat-pulldown', name: 'Lat pulldown', equip: 'cable', tip: 'Borst omhoog, trek de stang naar je bovenborst met de ellebogen omlaag.' },
-  { id: 'ng-pulldown', name: 'Neutral-grip lat pulldown', equip: 'cable', tip: 'Neutrale greep, trek naar je bovenborst, gecontroleerd omhoog tot een volle stretch.' },
-  { id: 'tbar-row', name: 'Chest-supported T-bar row', equip: 'barbell', tip: 'Borst blijft tegen het kussen (spaart je onderrug). Trek je ellebogen naar achter en knijp je schouderbladen samen.' },
-  { id: 'machine-row', name: 'Chest-supported machine row', equip: 'machine', tip: 'Borst tegen het kussen, trek de ellebogen naar achter, rustig terug tot een stretch.' },
-  { id: 'cs-row', name: 'Chest-supported row', equip: 'dumbbell', tip: 'Buik op een schuine bank met dumbbells (of machine). Rug blijft ondersteund, trek naar je heupen.' },
-  { id: 'sa-db-row', name: 'Supported single-arm dumbbell row', equip: 'dumbbell', tip: 'Hand en knie op de bank, rug neutraal. Trek de dumbbell naar je heup.' },
-  { id: 'sa-cable-row', name: 'Single-arm cable row', equip: 'cable', tip: 'Zit of sta stabiel, trek de handgreep naar je heup, laat je schouder naar voor komen in de stretch.' },
-  { id: 'back-ext', name: 'Back extension (45°)', equip: 'machine', tip: 'Scharnier vanuit de heupen, rug neutraal. Niet overstrekken bovenaan. Gewicht is optioneel.' },
+  // ---------- Rug ----------
+  {
+    id: 'pullup', name: 'Pull-up', equip: 'assist', canAssist: true, primary: ['rug'], secondary: ['biceps'], img: 'Pullups',
+    tip: 'Start vanuit een volledige hang, schouders omlaag, trek je borst naar de stang.',
+    cues: ['Start vanuit een volledige hang, trek eerst je schouders omlaag.', 'Trek je borst naar de stang, ellebogen naar je zij.', 'Gecontroleerd zakken, niet laten vallen of zwaaien.'],
+  },
+  {
+    id: 'lat-pulldown', name: 'Lat pulldown', equip: 'cable', primary: ['rug'], secondary: ['biceps'], img: 'Wide-Grip_Lat_Pulldown',
+    tip: 'Borst omhoog, trek de stang naar je bovenborst met de ellebogen omlaag.',
+    cues: ['Knieën vast onder het kussen.', 'Trek naar je bovenborst, niet achter je nek.', 'Licht achteroverleunen mag, niet zwaaien.'],
+  },
+  {
+    id: 'ng-pulldown', name: 'Neutral-grip lat pulldown', equip: 'cable', primary: ['rug'], secondary: ['biceps'], img: 'V-Bar_Pulldown',
+    tip: 'Neutrale greep, trek naar je bovenborst, gecontroleerd omhoog tot een volle stretch.',
+    cues: ['Neutrale greep (handpalmen naar elkaar) is vriendelijk voor je schouders.', 'Ellebogen naar je heupen trekken.', 'Laat bovenaan je armen volledig strekken voor de stretch.'],
+  },
+  {
+    id: 'tbar-row', name: 'Chest-supported T-bar row', equip: 'barbell', primary: ['rug'], secondary: ['biceps'], img: 'Lying_T-Bar_Row',
+    tip: 'Borst blijft tegen het kussen (spaart je onderrug). Trek je ellebogen naar achter.',
+    cues: ['Borst blijft tegen het kussen: zo heeft je onderrug geen werk.', 'Trek je ellebogen naar achter, knijp je schouderbladen samen.', 'Laat onderaan je schouders naar voor komen voor de stretch.'],
+  },
+  {
+    id: 'machine-row', name: 'Chest-supported machine row', equip: 'machine', primary: ['rug'], secondary: ['biceps'], img: 'Leverage_Iso_Row', imgApprox: true,
+    tip: 'Borst tegen het kussen, trek de ellebogen naar achter, rustig terug tot een stretch.',
+    cues: ['Borst tegen het kussen.', 'Ellebogen naar achter, schouders laag.', 'Rustig terug tot een volle stretch.'],
+  },
+  {
+    id: 'cs-row', name: 'Chest-supported row', equip: 'dumbbell', primary: ['rug'], secondary: ['biceps'], img: 'Dumbbell_Incline_Row',
+    tip: 'Buik op een schuine bank met dumbbells. Rug blijft ondersteund, trek naar je heupen.',
+    cues: ['Bank op ongeveer 30°, borst en buik op het kussen.', 'Trek de dumbbells naar je heupen.', 'Kin licht ingetrokken, nek neutraal.'],
+  },
+  {
+    id: 'sa-db-row', name: 'Supported single-arm dumbbell row', equip: 'dumbbell', primary: ['rug'], secondary: ['biceps'], img: 'One-Arm_Dumbbell_Row',
+    tip: 'Hand en knie op de bank, rug neutraal. Trek de dumbbell naar je heup.',
+    cues: ['Hand en knie op de bank: je rug is ondersteund en blijft recht.', 'Trek naar je heup, niet naar je schouder.', 'Romp niet meedraaien.'],
+  },
+  {
+    id: 'sa-cable-row', name: 'Single-arm cable row', equip: 'cable', primary: ['rug'], secondary: ['biceps'], img: 'Seated_One-arm_Cable_Pulley_Rows',
+    tip: 'Zit of sta stabiel, trek de handgreep naar je heup.',
+    cues: ['Stabiele houding, romp stil.', 'Trek naar je heup.', 'Laat je schouder naar voor komen in de stretch.'],
+  },
+  {
+    id: 'back-ext', name: 'Back extension (45°)', equip: 'machine', primary: ['billen'], secondary: ['hamstrings'], img: 'Hyperextensions_Back_Extensions',
+    tip: 'Scharnier vanuit de heupen, rug neutraal. Niet overstrekken bovenaan.',
+    cues: ['Kussen net onder je heupbeenderen.', 'Buig vanuit je heupen met een neutrale rug.', 'Stop in een rechte lijn: niet overstrekken bovenaan.', 'Gewicht is optioneel; eerst pijnvrij zonder.'],
+  },
 
-  // Biceps
-  { id: 'ez-curl', name: 'EZ-bar curl', equip: 'barbell', tip: 'Ellebogen stil langs je lichaam, niet zwaaien met je rug.' },
-  { id: 'cable-curl', name: 'Cable curl', equip: 'cable', tip: 'Ellebogen stil, volledig uitstrekken onderaan, knijp bovenaan.' },
-  { id: 'hammer-curl', name: 'Hammer curl', equip: 'dumbbell', tip: 'Neutrale greep (duim omhoog), ellebogen stil langs je lichaam.' },
-  { id: 'preacher-curl', name: 'Preacher curl', equip: 'machine', tip: 'Bovenarm plat op het kussen, zak tot bijna gestrekt, gecontroleerd.' },
-  { id: 'incline-db-curl', name: 'Incline dumbbell curl', equip: 'dumbbell', tip: 'Bank op 45–60°, armen hangen achter je lichaam voor een stretch. Ellebogen stil.' },
-  { id: 'bayesian-curl', name: 'Bayesian cable curl', equip: 'cable', tip: 'Kabel achter je, stap naar voor en curl met je arm licht achter je lichaam.' },
+  // ---------- Biceps ----------
+  {
+    id: 'ez-curl', name: 'EZ-bar curl', equip: 'barbell', primary: ['biceps'], img: 'EZ-Bar_Curl',
+    tip: 'Ellebogen stil langs je lichaam, niet zwaaien met je rug.',
+    cues: ['Ellebogen stil langs je lichaam.', 'Niet zwaaien met je rug: dat belast je onderrug.', 'Rustig zakken tot bijna gestrekt.'],
+  },
+  {
+    id: 'cable-curl', name: 'Cable curl', equip: 'cable', primary: ['biceps'], img: 'Standing_Biceps_Cable_Curl',
+    tip: 'Ellebogen stil, volledig uitstrekken onderaan, knijp bovenaan.',
+    cues: ['Ellebogen stil.', 'Volledig uitstrekken onderaan.', 'Knijp bovenaan 1 tel.'],
+  },
+  {
+    id: 'hammer-curl', name: 'Hammer curl', equip: 'dumbbell', primary: ['biceps'], img: 'Hammer_Curls',
+    tip: 'Neutrale greep (duim omhoog), ellebogen stil langs je lichaam.',
+    cues: ['Duimen omhoog (neutrale greep).', 'Ellebogen stil.', 'Geen zwaai.'],
+  },
+  {
+    id: 'preacher-curl', name: 'Preacher curl', equip: 'machine', primary: ['biceps'], img: 'Machine_Preacher_Curls',
+    tip: 'Bovenarm plat op het kussen, zak tot bijna gestrekt, gecontroleerd.',
+    cues: ['Oksels tegen de bovenkant van het kussen.', 'Zak gecontroleerd tot bijna gestrekt.', 'Onderaan niet laten vallen: daar is de elleboog kwetsbaar.'],
+  },
+  {
+    id: 'incline-db-curl', name: 'Incline dumbbell curl', equip: 'dumbbell', primary: ['biceps'], img: 'Incline_Dumbbell_Curl',
+    tip: 'Bank op 45–60°, armen hangen achter je lichaam voor een stretch.',
+    cues: ['Bank op 45–60°, hoofd en rug tegen de bank.', 'Armen hangen recht omlaag, ellebogen stil.', 'Licht gewicht: de stretch maakt het zwaar.'],
+  },
+  {
+    id: 'bayesian-curl', name: 'Bayesian cable curl', equip: 'cable', primary: ['biceps'], img: 'Standing_One-Arm_Cable_Curl', imgApprox: true,
+    tip: 'Kabel achter je, stap naar voor en curl met je arm licht achter je lichaam.',
+    cues: ['Kabel laag achter je, stap naar voor.', 'Arm blijft licht achter je lichaam: dat geeft de stretch.', 'Elleboog stil.'],
+  },
 
-  // Benen
-  { id: 'leg-press', name: 'Leg press', equip: 'legpress', tip: 'Onderrug blijft tegen het kussen: zak niet zo diep dat je bekken kantelt. Knieën in lijn met je tenen.' },
-  { id: 'leg-press-high', name: 'Leg press (voeten hoog)', equip: 'legpress', tip: 'Voeten hoog op het platform: minder druk op je knieën, meer billen en hamstrings.' },
-  { id: 'hack-squat', name: 'Hack squat', equip: 'legpress', tip: 'Rug tegen het kussen, gecontroleerd omlaag, knieën in lijn met je tenen. Diepte zo ver als pijnvrij.' },
-  { id: 'box-squat', name: 'Box squat', equip: 'barbell', tip: 'Ga gecontroleerd zitten op de box, rug neutraal, en sta krachtig op. Beperkt de diepte voor je knieën.' },
-  { id: 'db-rdl', name: 'Dumbbell Romanian deadlift', equip: 'dumbbell', tip: 'Heupen naar achter, rug neutraal, dumbbells dicht langs je benen. Stop als je rug wil afronden.' },
-  { id: 'seated-leg-curl', name: 'Seated leg curl', equip: 'machine', tip: 'Knie in lijn met het draaipunt, heupen tegen de zitting, gecontroleerd terug.' },
-  { id: 'lying-leg-curl', name: 'Lying leg curl', equip: 'machine', tip: 'Heupen plat op het kussen houden, niet hol trekken. Gecontroleerd terug.' },
-  { id: 'leg-ext', name: 'Leg extension', equip: 'machine', tip: 'Alleen als pijnvrij. Rustig tempo, korte pauze bovenaan.' },
-  { id: 'leg-ext-1', name: 'Leg extension (1-been, rustig tempo)', equip: 'machine', tip: 'Eén been per keer, 3 tellen omlaag. Alleen als pijnvrij.' },
-  { id: 'spanish-squat', name: 'Spanish squat', equip: 'bodyweight', tip: 'Band achter je knieën, leun achteruit en zak met een rechte romp. Vaak knievriendelijk.' },
-  { id: 'hip-thrust', name: 'Barbell hip thrust', equip: 'barbell', tip: 'Kin naar je borst, ribben omlaag, duw door je hielen en knijp je billen bovenaan. Niet hol trekken.' },
-  { id: 'machine-hip-thrust', name: 'Machine hip thrust', equip: 'machine', tip: 'Zelfde als de barbell-versie: kin naar je borst, billen knijpen, rug niet hol.' },
-  { id: 'glute-bridge', name: 'Glute bridge', equip: 'barbell', tip: 'Rug op de grond, duw door je hielen en knijp je billen. Spaart je onderrug.' },
+  // ---------- Benen ----------
+  {
+    id: 'leg-press', name: 'Leg press', equip: 'legpress', primary: ['quads'], secondary: ['billen'], img: 'Leg_Press',
+    tip: 'Onderrug blijft tegen het kussen: zak niet zo diep dat je bekken kantelt.',
+    cues: ['Onderrug en billen blijven tegen het kussen: zak niet zo diep dat je bekken kantelt.', 'Knieën in lijn met je tenen, niet naar binnen.', 'Knieën niet op slot bovenaan.'],
+  },
+  {
+    id: 'leg-press-high', name: 'Leg press (voeten hoog)', equip: 'legpress', primary: ['quads'], secondary: ['billen', 'hamstrings'], img: 'Leg_Press', imgApprox: true,
+    tip: 'Voeten hoog op het platform: minder druk op je knieën, meer billen en hamstrings.',
+    cues: ['Voeten hoog op het platform: je knieën komen minder ver naar voor.', 'Onderrug blijft tegen het kussen.', 'Duw door je hielen.'],
+  },
+  {
+    id: 'hack-squat', name: 'Hack squat', equip: 'legpress', primary: ['quads'], secondary: ['billen'], img: 'Hack_Squat',
+    tip: 'Rug tegen het kussen, gecontroleerd omlaag, knieën in lijn met je tenen.',
+    cues: ['Rug en billen tegen het kussen.', 'Knieën in lijn met je tenen.', 'Diepte zo ver als pijnvrij; knie-pijn? Wissel naar leg press met voeten hoog.'],
+  },
+  {
+    id: 'box-squat', name: 'Box squat', equip: 'barbell', primary: ['quads'], secondary: ['billen'], img: 'Box_Squat',
+    tip: 'Ga gecontroleerd zitten op de box, rug neutraal, en sta krachtig op.',
+    cues: ['Box op een hoogte die pijnvrij is voor je knieën.', 'Kort gecontroleerd zitten, niet ploffen.', 'Rug neutraal, borst omhoog.'],
+  },
+  {
+    id: 'db-rdl', name: 'Dumbbell Romanian deadlift', equip: 'dumbbell', primary: ['hamstrings'], secondary: ['billen'], img: 'Stiff-Legged_Dumbbell_Deadlift', imgApprox: true,
+    tip: 'Heupen naar achter, rug neutraal, dumbbells dicht langs je benen.',
+    cues: ['Heupen naar achter, knieën licht gebogen.', 'Rug neutraal: stop zodra je rug wil afronden.', 'Dumbbells dicht langs je benen.', 'Onderrug-klachten? Wissel naar back extension.'],
+  },
+  {
+    id: 'seated-leg-curl', name: 'Seated leg curl', equip: 'machine', primary: ['hamstrings'], img: 'Seated_Leg_Curl',
+    tip: 'Knie in lijn met het draaipunt, heupen tegen de zitting.',
+    cues: ['Knie in lijn met het draaipunt van de machine.', 'Kussen vast boven je knieën.', 'Gecontroleerd terug, niet laten wegschieten.'],
+  },
+  {
+    id: 'lying-leg-curl', name: 'Lying leg curl', equip: 'machine', primary: ['hamstrings'], img: 'Lying_Leg_Curls',
+    tip: 'Heupen plat op het kussen houden, niet hol trekken.',
+    cues: ['Heupen plat op het kussen: niet hol trekken.', 'Kussen net boven je hielen.', 'Rustig terug.'],
+  },
+  {
+    id: 'leg-ext', name: 'Leg extension', equip: 'machine', primary: ['quads'], img: 'Leg_Extensions',
+    tip: 'Alleen als pijnvrij. Rustig tempo, korte pauze bovenaan.',
+    cues: ['Alleen als pijnvrij voor je knieën.', 'Knie in lijn met het draaipunt.', 'Rustig tempo; pijn? Kleinere bewegingsuitslag of Spanish squat.'],
+  },
+  {
+    id: 'leg-ext-1', name: 'Leg extension (1-been, rustig tempo)', equip: 'machine', primary: ['quads'], img: 'Leg_Extensions', imgApprox: true,
+    tip: 'Eén been per keer, 3 tellen omlaag. Alleen als pijnvrij.',
+    cues: ['Eén been per keer.', '3 tellen omlaag.', 'Stop bij pijn.'],
+  },
+  {
+    id: 'spanish-squat', name: 'Spanish squat', equip: 'bodyweight', primary: ['quads'],
+    tip: 'Band achter je knieën, leun achteruit en zak met een rechte romp. Vaak knievriendelijk.',
+    cues: ['Zware band vast aan een rek, achter je knieën.', 'Leun achteruit in de band, scheenbenen verticaal.', 'Zak met een rechte romp; vaak pijnvrij bij knieklachten.'],
+  },
+  {
+    id: 'hip-thrust', name: 'Barbell hip thrust', equip: 'barbell', primary: ['billen'], secondary: ['hamstrings'], img: 'Barbell_Hip_Thrust',
+    tip: 'Kin naar je borst, ribben omlaag, duw door je hielen en knijp je billen bovenaan.',
+    cues: ['Bovenrug op de bank, kin naar je borst.', 'Ribben omlaag: strek vanuit je heupen, niet vanuit je onderrug.', 'Scheenbenen verticaal bovenaan, duw door je hielen.'],
+  },
+  {
+    id: 'machine-hip-thrust', name: 'Machine hip thrust', equip: 'machine', primary: ['billen'], secondary: ['hamstrings'], img: 'Barbell_Hip_Thrust', imgApprox: true,
+    tip: 'Zelfde als de barbell-versie: kin naar je borst, billen knijpen, rug niet hol.',
+    cues: ['Kin naar je borst.', 'Ribben omlaag, geen holle rug.', 'Knijp je billen 1 tel bovenaan.'],
+  },
+  {
+    id: 'glute-bridge', name: 'Glute bridge', equip: 'barbell', primary: ['billen'], secondary: ['hamstrings'], img: 'Barbell_Glute_Bridge',
+    tip: 'Rug op de grond, duw door je hielen en knijp je billen. Spaart je onderrug.',
+    cues: ['Rug op de grond, voeten dicht bij je billen.', 'Duw door je hielen.', 'Knijp bovenaan, rug niet hol.'],
+  },
 
-  // Kuiten
-  { id: 'standing-calf', name: 'Standing calf raise', equip: 'machine', tip: 'Volledige stretch onderaan, 1 tel pauze, dan helemaal op je tenen.' },
-  { id: 'lp-calf', name: 'Leg press calf raise', equip: 'legpress', tip: 'Bal van je voet op de rand, knieën licht gebogen, volledige stretch onderaan.' },
-  { id: 'seated-calf', name: 'Seated calf raise', equip: 'machine', tip: 'Volledige stretch onderaan, 1 tel pauze, rustig tempo.' },
+  // ---------- Kuiten ----------
+  {
+    id: 'standing-calf', name: 'Standing calf raise', equip: 'machine', primary: ['kuiten'], img: 'Standing_Calf_Raises',
+    tip: 'Volledige stretch onderaan, 1 tel pauze, dan helemaal op je tenen.',
+    cues: ['Volledige stretch onderaan, 1 tel pauze.', 'Helemaal op je tenen.', 'Knieën licht gebogen, niet veren.'],
+  },
+  {
+    id: 'lp-calf', name: 'Leg press calf raise', equip: 'legpress', primary: ['kuiten'], img: 'Calf_Press_On_The_Leg_Press_Machine',
+    tip: 'Bal van je voet op de rand, knieën licht gebogen, volledige stretch onderaan.',
+    cues: ['Bal van je voet op de rand van het platform.', 'Veiligheidshendels dicht laten als dat kan.', 'Volledige stretch onderaan.'],
+  },
+  {
+    id: 'seated-calf', name: 'Seated calf raise', equip: 'machine', primary: ['kuiten'], img: 'Seated_Calf_Raise',
+    tip: 'Volledige stretch onderaan, 1 tel pauze, rustig tempo.',
+    cues: ['Kussen net boven je knieën.', 'Volledige stretch onderaan, 1 tel pauze.', 'Rustig tempo, niet veren.'],
+  },
 
-  // Core
-  { id: 'cable-crunch', name: 'Cable crunch', equip: 'cable', tip: 'Rol je ruggengraat op, heupen blijven stil. Niet trekken met je armen.' },
-  { id: 'dead-bug', name: 'Dead bug', equip: 'bodyweight', tip: 'Onderrug plat tegen de grond. Strek langzaam arm en tegenovergesteld been.' },
-  { id: 'hanging-knee-raise', name: 'Hanging knee raise', equip: 'bodyweight', tip: 'Hang stil, trek je knieën op en kantel je bekken, geen zwaai.' },
-  { id: 'side-plank', name: 'Side plank', equip: 'time', tip: 'Lichaam in één rechte lijn, heup omhoog, adem rustig door.' },
+  // ---------- Buik ----------
+  {
+    id: 'cable-crunch', name: 'Cable crunch', equip: 'cable', primary: ['buik'], img: 'Cable_Crunch',
+    tip: 'Rol je ruggengraat op, heupen blijven stil. Niet trekken met je armen.',
+    cues: ['Heupen blijven stil, je rolt je ruggengraat op.', 'Handen naast je hoofd, niet trekken met je armen.', 'Onderrug-pijn? Wissel naar dead bug.'],
+  },
+  {
+    id: 'dead-bug', name: 'Dead bug', equip: 'bodyweight', primary: ['buik'], img: 'Dead_Bug',
+    tip: 'Onderrug plat tegen de grond. Strek langzaam arm en tegenovergesteld been.',
+    cues: ['Onderrug plat tegen de grond: dat is de hele oefening.', 'Strek langzaam arm en tegenovergesteld been.', 'Adem uit terwijl je strekt.'],
+  },
+  {
+    id: 'hanging-knee-raise', name: 'Hanging knee raise', equip: 'bodyweight', primary: ['buik'], img: 'Knee_Hip_Raise_On_Parallel_Bars', imgApprox: true,
+    tip: 'Hang stil, trek je knieën op en kantel je bekken, geen zwaai.',
+    cues: ['Hang stil, geen zwaai.', 'Trek je knieën op en kantel je bekken naar je borst.', 'Rustig omlaag.'],
+  },
+  {
+    id: 'side-plank', name: 'Side plank', equip: 'time', primary: ['buik'], img: 'Side_Bridge',
+    tip: 'Lichaam in één rechte lijn, heup omhoog, adem rustig door.',
+    cues: ['Elleboog recht onder je schouder.', 'Lichaam in één rechte lijn, heup omhoog.', 'Adem rustig door.'],
+  },
 ]
 
 export const EXERCISES: Record<string, Exercise> = Object.fromEntries(list.map((e) => [e.id, e]))
@@ -124,4 +367,10 @@ export function modeOf(exId: string, assist?: boolean): Mode {
   if (ex.equip === 'time') return 'time'
   if (ex.equip === 'bodyweight') return 'reps'
   return 'weight'
+}
+
+/** Pad naar een beeld (frame 0 = begin, 1 = eind). */
+export function exerciseImage(ex: Exercise, frame: 0 | 1): string | null {
+  if (!ex.img) return null
+  return `${import.meta.env.BASE_URL}ex/${ex.img}-${frame}.webp`
 }

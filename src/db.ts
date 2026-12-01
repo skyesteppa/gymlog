@@ -23,6 +23,9 @@ export interface LoggedSet {
   doneAt?: number
 }
 
+export type Pain = 'knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols'
+export const PAINS: Pain[] = ['knie', 'onderrug', 'schouder', 'elleboog', 'pols']
+
 export interface Entry {
   slotId: string
   exerciseId: string
@@ -30,6 +33,8 @@ export interface Entry {
   sets: LoggedSet[]
   /** Pull-up: true = assisted (gewicht = assistentie) */
   assist?: boolean
+  /** Pijn gemeld tijdens deze oefening */
+  pain?: Pain[]
 }
 
 export interface Session {

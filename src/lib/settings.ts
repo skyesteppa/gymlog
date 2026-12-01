@@ -16,6 +16,8 @@ export interface Settings {
   lastBackup: number | null
   /** Pull-up standaard assisted? */
   pullupAssist: boolean
+  /** Vaste notitie per oefening (bv. "zitting 4") */
+  exNotes: Record<string, string>
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   lastBackup: null,
   pullupAssist: true,
+  exNotes: {},
 }
 
 export async function loadSettings(): Promise<Settings> {

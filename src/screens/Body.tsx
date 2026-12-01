@@ -224,6 +224,11 @@ function Thumb({ photo, className, onClick }: { photo?: Photo; className?: strin
   )
 }
 
+function PhotoImg({ photo }: { photo: Photo }) {
+  const url = useObjectURL(photo.blob)
+  return url ? <img src={url} alt={photo.pose} className="absolute inset-0 h-full w-full object-cover" /> : null
+}
+
 function PhotosTab() {
   const photos = useLiveQuery(() => db.photos.toArray(), [])
   const [date, setDate] = useState(todayISO())
@@ -272,8 +277,11 @@ function PhotosTab() {
             const p = byDate(date, pose)
             return (
               <label key={pose} className="relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl bg-card2 active:bg-line">
-                {p ? <Thumb photo={p} className="absolute inset-0 h-full w-full" /> : <span className="text-3xl text-mute">+</span>}
-                <span className="absolute bottom-1 rounded-md bg-black/60 px-2 text-sm font-semibold capitalize">{busy === pose ? 'bezig…' : pose}</span>
+                {/* Geen knop in het label: anders opent tikken de fotokiezer niet (foto vervangen) */}
+                {p ? <PhotoImg photo={p} /> : <span className="text-3xl text-mute">+</span>}
+                <span className="absolute bottom-1 rounded-md bg-black/60 px-2 text-sm font-semibold capitalize">
+                  {busy === pose ? 'bezig…' : p ? `${pose} · vervang` : pose}
+                </span>
                 <input
                   type="file"
                   accept="image/*"
