@@ -32,6 +32,10 @@ export interface Settings {
   deloadDismissed: string | null
   /** Weekrapport gezien (maandag van de week waarover het rapport gaat) */
   reportSeen: string | null
+  /** Groep met vrienden (id in Supabase), of null */
+  groupId: string | null
+  /** Trainingen automatisch delen met de groep */
+  shareWorkouts: boolean
 }
 
 export type Goal = 'opbouwen' | 'behouden' | 'afvallen'
@@ -59,6 +63,8 @@ export const DEFAULT_SETTINGS: Settings = {
   program: null,
   deloadDismissed: null,
   reportSeen: null,
+  groupId: null,
+  shareWorkouts: true,
 }
 
 export async function loadSettings(): Promise<Settings> {

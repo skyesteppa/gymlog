@@ -87,12 +87,21 @@ export interface SettingRow {
   value: unknown
 }
 
+/** Te delen activiteit die wacht op internet (gym met slecht bereik). */
+export interface OutboxItem {
+  id?: number
+  clientId: string
+  payload: Record<string, unknown>
+  createdAt: number
+}
+
 export const db = new Dexie('gymlog') as Dexie & {
   sessions: EntityTable<Session, 'id'>
   bodyweight: EntityTable<BodyWeight, 'date'>
   waist: EntityTable<Waist, 'date'>
   photos: EntityTable<Photo, 'id'>
   settings: EntityTable<SettingRow, 'key'>
+  outbox: EntityTable<OutboxItem, 'id'>
 }
 
 db.version(1).stores({
@@ -101,6 +110,10 @@ db.version(1).stores({
   waist: 'date',
   photos: '++id, date, pose',
   settings: 'key',
+})
+// Versie 2: wachtrij voor de groep (bestaande gegevens blijven gewoon staan)
+db.version(2).stores({
+  outbox: '++id, clientId',
 })
 
 /** Vraag de browser om de gegevens niet automatisch op te ruimen. */

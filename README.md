@@ -14,6 +14,14 @@ Persoonlijke fitness-app voor de iPhone (PWA). Werkt offline, alle gegevens blij
 | Back-up export/import | `src/lib/backup.ts` |
 | Schermen | `src/screens/` |
 
+## Groep met vrienden
+
+- Online database: Supabase-project (gratis). Instellingen in `src/cloud-config.ts` (publishable key: mag publiek).
+- Tabellen en beveiligingsregels: `supabase/schema.sql` (uit te voeren in Supabase → SQL Editor).
+- Anoniem inloggen moet aan staan (Authentication → Sign In / Providers).
+- Gedeeld wordt alleen: soort training, sets, duur, week en records. Nooit gewicht, taille, foto's, notities of pijn.
+- Punten: `src/lib/points.ts`.
+
 ## Later iets laten aanpassen
 
 1. Open Claude Code in deze map (`Gym app` op je bureaublad).

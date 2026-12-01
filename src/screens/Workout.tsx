@@ -18,6 +18,7 @@ import { incrementFor, type Settings } from '../lib/settings'
 import { unlockAudio } from '../lib/sound'
 import { startTimer, stopTimer } from '../lib/timer'
 import { useWakeLock } from '../lib/wakelock'
+import { cloudReady, queueWorkout } from '../lib/cloud'
 
 type Focus = { e: number; s: number } | null
 
@@ -196,6 +197,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     setFocus(null)
     setSummary(true)
     setBurst((b) => b + 1)
+    // Delen met je groep (wacht in een rij als er geen bereik is)
+    if (cloudReady && settings.groupId && settings.shareWorkouts && ref.current) void queueWorkout(ref.current, others)
   }
 
   const remove = async () => {

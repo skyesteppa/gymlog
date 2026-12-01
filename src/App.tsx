@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RestTimer } from './components/RestTimer'
 import { cx } from './components/ui'
 import { setProgram } from './data/program'
+import { cloudReady, flushOutbox } from './lib/cloud'
+import { Group } from './screens/Group'
 import { useSettings } from './lib/settings'
 import { unlockAudio } from './lib/sound'
 import { applyTheme } from './lib/theme'
@@ -14,7 +16,7 @@ import { ProgramEditor } from './screens/ProgramEditor'
 import { Report } from './screens/Report'
 import { WorkoutScreen } from './screens/Workout'
 
-type Tab = 'home' | 'body' | 'charts' | 'more'
+type Tab = 'home' | 'body' | 'charts' | 'group' | 'more'
 type Route =
   | { name: 'tabs' }
   | { name: 'workout'; id: number }
@@ -32,6 +34,7 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'home', label: 'Training', icon: icon(<path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12" />) },
   { id: 'body', label: 'Lichaam', icon: icon(<><circle cx="12" cy="5" r="2.5" /><path d="M12 8v7m0 0-3 6m3-6 3 6M6 11l6-2 6 2" /></>) },
   { id: 'charts', label: 'Voortgang', icon: icon(<path d="M4 20V4M4 20h16M8 16l4-5 3 3 5-7" />) },
+  { id: 'group', label: 'Groep', icon: icon(<><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5.5" /></>) },
   { id: 'more', label: 'Meer', icon: icon(<><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>) },
 ]
 
@@ -56,6 +59,19 @@ export default function App() {
     mq.addEventListener('change', h)
     return () => mq.removeEventListener('change', h)
   }, [theme])
+
+  // Gedeelde trainingen die wachtten op bereik: versturen bij opstarten en zodra er internet is
+  useEffect(() => {
+    if (!cloudReady) return
+    void flushOutbox()
+    const h = () => void flushOutbox()
+    window.addEventListener('online', h)
+    document.addEventListener('visibilitychange', h)
+    return () => {
+      window.removeEventListener('online', h)
+      document.removeEventListener('visibilitychange', h)
+    }
+  }, [])
 
   // Geluid vrijgeven bij de eerste tik (iOS-vereiste)
   useEffect(() => {
@@ -105,6 +121,8 @@ export default function App() {
     )
   } else if (tab === 'body') {
     content = <Body settings={settings} />
+  } else if (tab === 'group') {
+    content = <Group settings={settings} />
   } else if (tab === 'charts') {
     content = <Charts onOpen={(ref) => setRoute({ name: 'exercise', ref })} onOpenSession={openSession} onReport={openReport} />
   } else {
@@ -119,7 +137,7 @@ export default function App() {
           <RestTimer sound={settings.sound} />
         </div>
         {route.name === 'tabs' ? (
-          <nav className="pointer-events-auto pb-safe grid grid-cols-4 border-t border-line bg-card/95 backdrop-blur">
+          <nav className="pointer-events-auto pb-safe grid grid-cols-5 border-t border-line bg-card/95 backdrop-blur">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -127,7 +145,7 @@ export default function App() {
                 onClick={() => setTab(t.id)}
                 className={cx('flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-bold', tab === t.id ? 'text-acc' : 'text-mute')}
               >
-                <span className={cx('flex h-9 w-14 items-center justify-center rounded-2xl transition-colors', tab === t.id && 'bg-acc/12')}>{t.icon}</span>
+                <span className={cx('flex h-9 w-12 items-center justify-center rounded-2xl transition-colors', tab === t.id && 'bg-acc/12')}>{t.icon}</span>
                 {t.label}
               </button>
             ))}
