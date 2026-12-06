@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { DEFAULT_INCREMENT, EXERCISES } from '../data/exercises'
 import { START_WEIGHTS, type Workout } from '../data/program'
-import type { Joint } from '../data/exercises'
+import type { CustomExercise, Joint } from '../data/exercises'
 import type { PlanProfile } from './generator'
+import type { MuscleAdj } from './feedback'
 import type { ThemePref } from './theme'
 
 export interface Settings {
@@ -44,6 +45,14 @@ export interface Settings {
   planProfile: PlanProfile | null
   /** Trainingen uit vorige schema's (voor je historiek) */
   programArchive: Workout[]
+  /** Zelf toegevoegde oefeningen */
+  customExercises: CustomExercise[]
+  /** Sets per spier bijgestuurd door je feedback na trainingen */
+  muscleAdj: MuscleAdj | null
+  /** Feedback aan/uit na elke training */
+  askFeedback: boolean
+  /** Melding op je vergrendelscherm als je rust voorbij is */
+  restPush: boolean
 }
 
 export type Goal = 'opbouwen' | 'behouden' | 'afvallen'
@@ -76,6 +85,10 @@ export const DEFAULT_SETTINGS: Settings = {
   joints: [],
   planProfile: null,
   programArchive: [],
+  customExercises: [],
+  muscleAdj: null,
+  askFeedback: true,
+  restPush: false,
 }
 
 export async function loadSettings(): Promise<Settings> {

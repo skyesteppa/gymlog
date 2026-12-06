@@ -1,16 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { BarChart3, ChevronRight, Flame, HardDriveDownload, Leaf, Play } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { CheckinSheet } from '../components/CheckinSheet'
+import { RecoveryCard } from '../components/RecoveryCard'
 import { Ring, WorkoutTile } from '../components/Icons'
-import { Btn, Card, cx, SectionTitle } from '../components/ui'
+import { Btn, Card, cx, SectionTitle, Sheet } from '../components/ui'
 import { exerciseName } from '../data/exercises'
 import { activeSlots, WORKOUTS, WORKOUT_BY_ID, WORKOUT_META, type WorkoutId } from '../data/program'
 import { db, type Checkin, type Session } from '../db'
 import { anchorForWeek, cycleInfo, targetFor } from '../lib/cycle'
 import { addDays, daysBetween, fmtDay, fmtWeekday, mondayOf, parseISO, todayISO, toISO } from '../lib/dates'
 import { fatigueSignals, weekStreak } from '../lib/insights'
-import { createSession } from '../lib/session'
+import { closeSession, createSession, isStale } from '../lib/session'
+import { cloudReady, queueWorkout } from '../lib/cloud'
+import { showToast } from '../lib/toast'
 import { setSetting, type Settings } from '../lib/settings'
 
 const DAY = 86_400_000
@@ -73,6 +76,7 @@ export function Home({
 }) {
   const sessions = useLiveQuery(() => db.sessions.toArray(), []) ?? []
   const [checkinFor, setCheckinFor] = useState<WorkoutId | null>(null)
+  const [blocked, setBlocked] = useState<WorkoutId | null>(null)
   const info = cycleInfo(settings.cycleAnchor ?? todayISO())
   const monday = toISO(mondayOf(new Date()))
   const lastMonday = toISO(addDays(mondayOf(new Date()), -7))
@@ -90,13 +94,32 @@ export function Home({
   const recW = WORKOUT_BY_ID[rec]
   const recLast = done.find((s) => s.workout === rec)?.date
 
+  // Open training afsluiten (bewaren als er sets afgevinkt zijn, anders wissen) en eventueel delen
+  const close = async (s: Session) => {
+    const before = done.filter((d) => d.id !== s.id)
+    const saved = await closeSession(s)
+    if (saved && cloudReady && settings.groupId && settings.shareWorkouts) void queueWorkout(saved, before)
+    return saved
+  }
+
+  // Vergeten training (4 uur niets gedaan)? Automatisch afsluiten.
+  const staleId = active && isStale(active) ? active.id : undefined
+  useEffect(() => {
+    if (!staleId || !active) return
+    const name = WORKOUT_BY_ID[active.workout].name
+    void close(active).then((saved) =>
+      showToast(saved ? `Je ${name}-training stond nog open en is bewaard` : `Lege ${name}-training van eerder opgeruimd`, 'info', 4000),
+    )
+  }, [staleId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const start = (w: WorkoutId) => {
-    if (active) {
-      if (window.confirm(`Je ${WORKOUT_BY_ID[active.workout].name}-training staat nog open. Die eerst verderzetten?`)) onOpen(active.id!)
+    if (active && !isStale(active)) {
+      setBlocked(w)
       return
     }
     setCheckinFor(w)
   }
+  const activeDone = active ? active.entries.reduce((a, e) => a + e.sets.filter((x) => x.kind === 'work' && x.done).length, 0) : 0
   const begin = async (c: Checkin) => {
     const w = checkinFor!
     setCheckinFor(null)
@@ -188,6 +211,8 @@ export function Home({
           </Card>
         )}
 
+        <RecoveryCard sessions={done} />
+
         {/* Meldingen, compact */}
         {(fatigue.suggest || showReport || needsBackup) && (
           <div className="mt-3 flex flex-col gap-2">
@@ -263,6 +288,30 @@ export function Home({
         )}
       </div>
 
+      {blocked && active && (
+        <Sheet open title="Er staat nog een training open" onClose={() => setBlocked(null)}>
+          <p className="mb-4 text-mute">
+            Je <b className="text-ink">{WORKOUT_BY_ID[active.workout].name}</b>-training van {fmtDay(active.date)} is nog niet afgerond
+            {activeDone ? ` (${activeDone} sets afgevinkt)` : ' (nog niets afgevinkt)'}.
+          </p>
+          <div className="flex flex-col gap-2">
+            <Btn variant="primary" className="h-14" onClick={() => { setBlocked(null); onOpen(active.id!) }}>
+              {WORKOUT_BY_ID[active.workout].name} verderzetten
+            </Btn>
+            <Btn
+              className="h-14"
+              onClick={async () => {
+                const w = blocked
+                setBlocked(null)
+                await close(active)
+                setCheckinFor(w)
+              }}
+            >
+              {activeDone ? 'Bewaren als afgerond' : 'Weggooien'} en {WORKOUT_BY_ID[blocked].name} starten
+            </Btn>
+          </div>
+        </Sheet>
+      )}
       <CheckinSheet workout={checkinFor} deload={info.phase.key === 'deload'} onCancel={() => setCheckinFor(null)} onStart={(c) => void begin(c)} />
     </div>
   )

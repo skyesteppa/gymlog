@@ -15,7 +15,8 @@ export interface Target {
 }
 
 export interface LoggedSet {
-  kind: 'warmup' | 'work'
+  /** drop = dropset: meteen na een set, lichter, zo veel mogelijk reps */
+  kind: 'warmup' | 'work' | 'drop'
   weight: number | null
   reps: number | null
   rir: number | null
@@ -35,6 +36,10 @@ export interface Entry {
   assist?: boolean
   /** Pijn gemeld tijdens deze oefening */
   pain?: Pain[]
+  /** Startgewicht geschat uit deze oefening (eerste keer) */
+  estimatedFrom?: string
+  /** Sets bijgestuurd door je spierfeedback (+1, −1…) */
+  volAdj?: number
 }
 
 export interface Session {
@@ -54,6 +59,8 @@ export interface Session {
   checkin?: Checkin
   /** Samen getraind met (naam van je maatje) */
   duo?: { partner: string; code?: string }
+  /** Jouw gevoel per spier na deze training */
+  feel?: Partial<Record<string, 'meer' | 'goed' | 'teveel'>>
 }
 
 export interface Checkin {

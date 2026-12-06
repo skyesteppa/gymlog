@@ -547,6 +547,8 @@ export function alternativesFor(exId: string, pains: string[] = []): Alternative
   const score = (a: Alternative) => {
     const o = EXERCISES[a.id]
     let s = similarity(exId, a.id)
+    // Je eigen toestel met dezelfde beweging: altijd bij de eerste voorstellen
+    if (customIds.includes(a.id) && PATTERN[a.id] === pat) s += 12
     if (o.primary[0] === ex.primary[0]) s += 2
     // Last van een gewricht? Dan eerst de oefeningen die die plek sparen
     if (pains.some((p) => a.friendlier.includes(p as Alternative['friendlier'][number]))) s += 20
@@ -555,4 +557,39 @@ export function alternativesFor(exId: string, pains: string[] = []): Alternative
     return -s
   }
   return [...samePattern.sort((a, b) => score(a) - score(b)), ...sameMuscle.sort((a, b) => score(a) - score(b))]
+}
+
+// ---------- Eigen oefeningen (bewaard in de instellingen) ----------
+
+export interface CustomExercise extends Exercise {
+  custom: true
+  /** Beweging (overgenomen van "lijkt op"), voor wissels en schattingen */
+  pattern?: Pattern
+  /** Verborgen uit de lijsten (blijft bestaan voor je historiek) */
+  archived?: boolean
+}
+
+let customIds: string[] = []
+let customRef: unknown = undefined
+
+/** Eigen oefeningen toevoegen aan de catalogus (opnieuw aanroepen bij elke wijziging). */
+export function registerCustom(custom: CustomExercise[] | undefined) {
+  if (custom === customRef) return
+  customRef = custom
+  for (const id of customIds) {
+    delete EXERCISES[id]
+    delete PATTERN[id]
+  }
+  for (let i = EXERCISE_LIST.length - 1; i >= 0; i--) if (customIds.includes(EXERCISE_LIST[i].id)) EXERCISE_LIST.splice(i, 1)
+  customIds = (custom ?? []).map((c) => c.id)
+  for (const c of custom ?? []) {
+    EXERCISES[c.id] = c
+    if (c.pattern) PATTERN[c.id] = c.pattern
+    if (!c.archived) EXERCISE_LIST.push(c)
+  }
+  EXERCISE_LIST.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function isCustom(id: string): boolean {
+  return customIds.includes(id)
 }

@@ -8,6 +8,8 @@ import { describeBackup, parseBackup, prepareBackupFile, restoreBackup, shareBac
 import { fmtNum } from '../lib/format'
 import { GOAL_RATE, incrementFor, setSetting, type Goal, type Settings } from '../lib/settings'
 import { beep, unlockAudio } from '../lib/sound'
+import { CustomExerciseSheet } from '../components/CustomExerciseSheet'
+import { RestPushToggle } from '../components/RestPushToggle'
 
 const dateTimeFmt = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -27,6 +29,7 @@ export function More({
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [editEx, setEditEx] = useState<string | null>(null)
+  const [customFor, setCustomFor] = useState<string | null | undefined>(undefined)
   const [storage, setStorage] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const standalone = typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone)
@@ -221,6 +224,7 @@ export function More({
           label="Scherm aan houden"
           sub="Tijdens een training gaat het scherm niet op slot, zodat de timer kan piepen."
         />
+        <RestPushToggle settings={settings} />
         <Toggle checked={settings.sound} onChange={(v) => void setSetting('sound', v)} label="Geluid bij einde rust" sub="Klinkt over je muziek heen zonder ze te stoppen. Staat je iPhone op stil, dan hoor je het niet; het scherm knippert wel." />
         <Btn
           className="mb-2"
@@ -231,6 +235,12 @@ export function More({
         >
           Test geluid
         </Btn>
+        <Toggle
+          checked={settings.askFeedback}
+          onChange={(v) => void setSetting('askFeedback', v)}
+          label="Spierfeedback na de training"
+          sub="Kon je meer aan of was het te veel? De app past het aantal sets per spier aan."
+        />
         <Toggle
           checked={settings.pullupAssist}
           onChange={(v) => void setSetting('pullupAssist', v)}
@@ -247,6 +257,27 @@ export function More({
           <p className="mt-1 text-sm text-mute">EZ-bar rekent met 10 kg, leg press zonder slede.</p>
         </div>
       </Card>
+
+      <SectionTitle>Eigen oefeningen</SectionTitle>
+      <div className="flex flex-col gap-1.5">
+        {settings.customExercises
+          .filter((c) => !c.archived)
+          .map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className="shadow-card flex min-h-14 items-center justify-between gap-2 rounded-2xl bg-card px-4 text-left active:bg-card2"
+              onClick={() => setCustomFor(c.id)}
+            >
+              <span className="font-semibold">{c.name}</span>
+              <span className="shrink-0 text-sm text-mute">{EQUIP_LABEL[c.equip]}</span>
+            </button>
+          ))}
+        <Btn variant="primary" className="h-14" onClick={() => setCustomFor(null)}>
+          + Eigen oefening toevoegen
+        </Btn>
+        <p className="px-1 text-sm text-mute">Staat een toestel van jouw gym er niet bij? Voeg het toe; het verschijnt dan bij wisselen en in je schema.</p>
+      </div>
 
       <SectionTitle>Oefeningen: stapgrootte en startgewicht</SectionTitle>
       <div className="flex flex-col gap-1.5">
@@ -270,6 +301,8 @@ export function More({
         Gymlog 1.1 · alles staat lokaal op dit toestel{storage ? ` · ${storage}` : ''}
       </p>
       </div>
+
+      {customFor !== undefined && <CustomExerciseSheet settings={settings} editId={customFor} onClose={() => setCustomFor(undefined)} />}
 
       <Sheet open={!!editEx} title={editEx ? EXERCISES[editEx].name : ''} onClose={() => setEditEx(null)}>
         {editEx && (

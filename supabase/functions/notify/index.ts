@@ -1,5 +1,6 @@
 // Gymlog · meldingen versturen (Supabase Edge Function "notify").
-// Wordt aangeroepen door Database Webhooks bij nieuwe rijen in pokes, reactions, activities, messages en plans.
+// Wordt aangeroepen door Database Webhooks bij nieuwe rijen in pokes, reactions, activities, messages en plans,
+// en door de app zelf voor de rustmelding (kind: 'rest' / 'rest-cancel').
 // Elke melding wordt eerst nagekeken in de database (geen valse meldingen mogelijk).
 import webpush from 'npm:web-push@3.6.7'
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -8,9 +9,17 @@ const VAPID_PUBLIC = 'BDjDF_vnFDhdeBEcq5XNg-VfKlwff-t8ar0BtqXfpuBueQnmhYVg5PqRAO
 const NAMES: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', lower: 'Lower' }
 const label = (p: { name?: string; workout?: string } | null | undefined) => p?.name ?? NAMES[p?.workout ?? ''] ?? p?.workout ?? ''
 const TIME = new Intl.DateTimeFormat('nl-BE', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' })
-const ok = (x: unknown = { sent: 0 }) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } })
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+const ok = (x: unknown = { sent: 0 }) => new Response(JSON.stringify(x), { headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   try {
     const body = await req.json()
     const table: string = body.table
@@ -18,6 +27,60 @@ Deno.serve(async (req) => {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
     webpush.setVapidDetails('mailto:noreply@example.invalid', VAPID_PUBLIC, Deno.env.get('VAPID_PRIVATE_KEY')!)
     const nameOf = async (uid: string) => (await db.from('profiles').select('name').eq('id', uid).maybeSingle()).data?.name ?? 'Iemand'
+
+    const sendTo = async (to: string[], msg: { title: string; body: string; tag: string }) => {
+      if (!to.length) return 0
+      const { data: subs } = await db.from('push_subs').select('endpoint,sub').in('user_id', to)
+      let sent = 0
+      await Promise.all(
+        (subs ?? []).map(async (s) => {
+          try {
+            await webpush.sendNotification(s.sub, JSON.stringify(msg))
+            sent++
+          } catch (e) {
+            const code = (e as { statusCode?: number }).statusCode
+            if (code === 404 || code === 410) await db.from('push_subs').delete().eq('endpoint', s.endpoint)
+          }
+        }),
+      )
+      return sent
+    }
+
+    // ---------- Rustmelding: de app vraagt dit zelf aan als je hem verlaat tijdens je rust ----------
+    if (body.kind === 'rest' || body.kind === 'rest-cancel') {
+      const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
+      const { data: u } = await db.auth.getUser(jwt)
+      const uid = u?.user?.id
+      if (!uid) return new Response('Niet ingelogd', { status: 401, headers: CORS })
+      if (body.kind === 'rest-cancel') {
+        await db.from('rest_timers').delete().eq('user_id', uid)
+        return ok({ cancelled: true })
+      }
+      const at = Number(body.at)
+      const token = String(body.token ?? '')
+      const next = String(body.next ?? '').slice(0, 120)
+      if (!at || !token || at - Date.now() > 15 * 60_000) return ok()
+      if (!body.relay) await db.from('rest_timers').upsert({ user_id: uid, token, fire_at: new Date(at).toISOString(), next })
+      const task = (async () => {
+        // Een functie mag niet eeuwig wachten: lange rust → na 110 s geeft hij het stokje door aan zichzelf
+        // Melding 1,5 s ná het einde: zo kan de app ze nog annuleren als je hem open hebt
+        await sleep(Math.min(Math.max(0, at + 1500 - Date.now()), 110_000))
+        const { data: t } = await db.from('rest_timers').select('token').eq('user_id', uid).maybeSingle()
+        if (!t || t.token !== token) return // geannuleerd of vervangen
+        if (at + 1500 - Date.now() > 1000) {
+          await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/notify`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...body, relay: true }),
+          })
+          return
+        }
+        await db.from('rest_timers').delete().eq('user_id', uid).eq('token', token)
+        await sendTo([uid], { title: 'Rust voorbij ⏱️', body: next ? `Volgende: ${next}` : 'Tijd voor je volgende set!', tag: 'rest' })
+      })()
+      EdgeRuntime.waitUntil(task)
+      return ok({ scheduled: true })
+    }
 
     let to: string[] = []
     let msg = { title: 'Gymlog', body: '', tag: 'gymlog' }
@@ -78,22 +141,8 @@ Deno.serve(async (req) => {
       return ok()
     }
 
-    if (!to.length) return ok()
-    const { data: subs } = await db.from('push_subs').select('endpoint,sub').in('user_id', to)
-    let sent = 0
-    await Promise.all(
-      (subs ?? []).map(async (s) => {
-        try {
-          await webpush.sendNotification(s.sub, JSON.stringify(msg))
-          sent++
-        } catch (e) {
-          const code = (e as { statusCode?: number }).statusCode
-          if (code === 404 || code === 410) await db.from('push_subs').delete().eq('endpoint', s.endpoint)
-        }
-      }),
-    )
-    return ok({ sent })
+    return ok({ sent: await sendTo(to, msg) })
   } catch (e) {
-    return new Response(String(e), { status: 500 })
+    return new Response(String(e), { status: 500, headers: CORS })
   }
 })

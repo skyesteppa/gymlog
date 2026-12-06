@@ -4,6 +4,10 @@ import { RestTimer } from './components/RestTimer'
 import { ToastView } from './components/ToastView'
 import { cx } from './components/ui'
 import { setProgram } from './data/program'
+import { registerCustom } from './data/exercises'
+import { initRestPush, setRestPush } from './lib/restPush'
+
+initRestPush()
 import { cloudReady, flushOutbox, pokeText, takePokes } from './lib/cloud'
 import { showToast } from './lib/toast'
 import { Group } from './screens/Group'
@@ -45,7 +49,11 @@ export default function App() {
   const [scrollToBackup, setScrollToBackup] = useState(false)
 
   // Je eigen schema (of het standaardschema) actief zetten vóór er iets getekend wordt
-  if (settings) setProgram(settings.program, settings.programArchive)
+  if (settings) {
+    registerCustom(settings.customExercises)
+    setRestPush(settings.restPush)
+    setProgram(settings.program, settings.programArchive)
+  }
 
   // Thema toepassen; bij "auto" ook volgen als de iPhone wisselt
   const theme = settings?.theme

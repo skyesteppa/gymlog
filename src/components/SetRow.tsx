@@ -45,6 +45,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
   }, [focused])
 
   const warm = set.kind === 'warmup'
+  const drop = set.kind === 'drop'
 
   if (!focused) {
     return (
@@ -56,7 +57,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
         <span
           className={cx(
             set.done && 'animate-pop', 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold',
-            set.done ? 'bg-good text-white' : warm ? 'bg-warn/15 text-warn' : 'bg-card text-mute',
+            set.done ? 'bg-good text-white' : warm ? 'bg-warn/15 text-warn' : drop ? 'bg-bad/12 text-bad' : 'bg-card text-mute',
           )}
         >
           {set.done ? '✓' : label}
@@ -65,6 +66,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
         {isPR && <span className="rounded-md bg-warn/20 px-1.5 text-sm font-black text-warn">🏆 PR</span>}
         {set.rir != null && <span className="text-sm font-semibold text-mute">RIR {set.rir}</span>}
         {warm && <span className="text-xs font-bold text-warn">OPWARM</span>}
+        {drop && <span className="text-xs font-bold text-bad">DROPSET</span>}
       </button>
     )
   }
@@ -74,15 +76,16 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
   const repLabel = mode === 'time' ? `Seconden${target.perSide ? ' per kant' : ''}` : `Reps${target.perSide ? ' per kant' : ''}`
 
   return (
-    <div ref={ref} className={cx('scroll-mt-24 rounded-3xl border-2 p-3', warm ? 'border-warn/60 bg-card' : 'border-acc bg-card')}>
+    <div ref={ref} className={cx('scroll-mt-24 rounded-3xl border-2 p-3', warm ? 'border-warn/60 bg-card' : drop ? 'border-bad/60 bg-card' : 'border-acc bg-card')}>
       <div className="mb-2">
         {title && <div className="truncate text-base font-extrabold text-acc">{title}</div>}
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-lg font-bold">
-            {warm ? `Opwarmset ${label.replace('W', '')}` : position}
+            {warm ? `Opwarmset ${label.replace('W', '')}` : drop ? 'Dropset' : position}
             {set.done && <span className="ml-2 text-good">✓</span>}
           </span>
-          {!warm && (
+          {drop && <span className="text-sm text-mute">zo veel mogelijk reps</span>}
+          {!warm && !drop && (
             <span className="text-sm text-mute">
               doel {fmtRange(target.repMin, target.repMax)}
               {target.unit === 'sec' ? ' s' : ''}
@@ -90,7 +93,8 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
             </span>
           )}
         </div>
-        {prev && !warm && (
+        {drop && !set.done && <div className="text-sm text-mute">Meteen na je vorige set, zonder pauze: ±25% lichter en doorgaan tot het niet meer lukt.</div>}
+        {prev && !warm && !drop && (
           <div className="text-sm text-mute">
             Vorige keer: {fmtSet(prev, mode)}
             {prev.rir != null ? ` · RIR ${prev.rir}` : ''}
@@ -117,7 +121,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
         <Stepper value={set.reps} step={mode === 'time' ? 5 : 1} decimal={false} onChange={(v) => onChange({ reps: v == null ? null : Math.round(v) })} />
       </div>
 
-      {!warm && mode !== 'time' && (
+      {!warm && !drop && mode !== 'time' && (
         <div className="mb-3">
           <div className="mb-1 flex items-center justify-between text-sm text-mute">
             <span>Reps in de tank (RIR)</span>
@@ -131,7 +135,7 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
                 onClick={() => onChange({ rir: set.rir === n ? null : n })}
                 className={cx('h-13 rounded-xl text-2xl font-bold', set.rir === n ? 'bg-brand text-white' : 'bg-card2 text-ink active:bg-line')}
               >
-                {n === 4 ? '4+' : n}
+                {n === 4 ? '4+' : n === 0 ? '0 💀' : n}
               </button>
             ))}
           </div>
@@ -149,9 +153,9 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
           ✓ Set klaar
         </button>
       )}
-      {warm && onRemove && !set.done && (
+      {(warm || drop) && onRemove && !set.done && (
         <button type="button" className="mt-2 h-11 w-full rounded-xl text-base font-semibold text-mute active:bg-card2" onClick={onRemove}>
-          Opwarmset overslaan
+          {drop ? 'Dropset schrappen' : 'Opwarmset overslaan'}
         </button>
       )}
     </div>

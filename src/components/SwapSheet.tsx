@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { alternativesFor, EXERCISES, GEAR_SHORT, EXERCISE_LIST, exerciseImage, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER, patternOf } from '../data/exercises'
 import { suggestedSwaps, type Slot } from '../data/program'
 import { Sheet } from './ui'
+import { CustomExerciseSheet } from './CustomExerciseSheet'
+import type { Settings } from '../lib/settings'
 
 const JOINT_LABEL: Record<string, string> = { knie: 'knie', onderrug: 'onderrug', schouder: 'schouder', elleboog: 'elleboog', pols: 'pols' }
 
@@ -9,6 +11,7 @@ export function SwapSheet({
   slot,
   current,
   pains = [],
+  settings,
   onPick,
   onClose,
 }: {
@@ -16,11 +19,13 @@ export function SwapSheet({
   current: string
   /** Gevoelige plekken van vandaag (check-in) of uit je profiel */
   pains?: string[]
+  settings: Settings
   onPick: (id: string) => void
   onClose: () => void
 }) {
   const [q, setQ] = useState('')
   const [showAll, setShowAll] = useState(false)
+  const [making, setMaking] = useState(false)
   if (!slot) return null
   const fromSchema = suggestedSwaps(slot, current)
   const alts = alternativesFor(current, pains).filter((a) => !fromSchema.includes(a.id))
@@ -114,6 +119,12 @@ export function SwapSheet({
             </div>
           )
         })
+      )}
+      <button type="button" className="mt-4 h-12 w-full rounded-xl border border-dashed border-line font-semibold text-acc active:bg-card2" onClick={() => setMaking(true)}>
+        + Eigen oefening maken
+      </button>
+      {making && (
+        <CustomExerciseSheet settings={settings} initialMuscle={cur?.primary[0]} onClose={() => setMaking(false)} onSaved={(id) => pick(id)} />
       )}
     </Sheet>
   )

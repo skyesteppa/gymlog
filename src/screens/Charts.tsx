@@ -320,7 +320,7 @@ export function ExerciseDetail({ refEx, onBack }: { refEx: ExerciseRef; onBack: 
                 .map((s, i) => (
                   <div key={i} className="flex justify-between text-base">
                     <span className={s.kind === 'warmup' ? 'text-mute' : ''}>
-                      {s.kind === 'warmup' ? 'opwarm · ' : ''}
+                      {s.kind === 'warmup' ? 'opwarm · ' : s.kind === 'drop' ? 'dropset · ' : ''}
                       {fmtSet(s, p.mode)}
                     </span>
                     {s.rir != null && <span className="text-mute">RIR {s.rir}</span>}

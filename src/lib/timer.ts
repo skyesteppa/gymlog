@@ -63,3 +63,14 @@ function subscribe(l: () => void) {
 export function useTimer(): TimerState | null {
   return useSyncExternalStore(subscribe, () => state)
 }
+
+/** Huidige timer (buiten React). */
+export function getTimer(): TimerState | null {
+  return state
+}
+
+/** Luisteren naar wijzigingen (buiten React). */
+export function onTimer(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}

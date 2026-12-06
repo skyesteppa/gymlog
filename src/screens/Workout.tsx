@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Flame, Info, List, Minus, NotebookPen, Plus, Square, Target, TriangleAlert, Trophy, Users } from 'lucide-react'
+import { ArrowLeftRight, ChevronLeft, ChevronRight, ChevronsDown, Flame, Info, List, Minus, NotebookPen, Plus, Square, Target, TriangleAlert, Trophy, Users } from 'lucide-react'
 import { BadgeIcon } from '../components/Achievements'
 import { BADGES, bodyweightNow, earnedBadges, MILESTONES, nextMilestone, reachedSet } from '../lib/achievements'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -10,15 +10,17 @@ import { PlateSheet } from '../components/PlateSheet'
 import { SetRow, fmtSet } from '../components/SetRow'
 import { SwapSheet } from '../components/SwapSheet'
 import { BackButton, Btn, cx, ScreenHeader, Sheet } from '../components/ui'
-import { EXERCISES, exerciseName, modeOf, STATION_LABEL, stressedBy, type Mode } from '../data/exercises'
+import { EXERCISES, exerciseName, modeOf, MUSCLE_LABEL, STATION_LABEL, stressedBy, type Mode, type Muscle } from '../data/exercises'
 import { SLOT_BY_ID, WORKOUT_BY_ID, WORKOUT_META, suggestedSwaps, supersetPartner, type Slot } from '../data/program'
 import { db, PAINS, type Entry, type LoggedSet, type Pain, type Session } from '../db'
-import { exerciseForWeek, phaseOf } from '../lib/cycle'
-import { fmtDay } from '../lib/dates'
-import { fmtNum, fmtRange, fmtRest } from '../lib/format'
+import { cycleInfo, exerciseForWeek, phaseOf } from '../lib/cycle'
+import { fmtDay, todayISO } from '../lib/dates'
+import { floorTo, fmtNum, fmtRange, fmtRest } from '../lib/format'
 import { backoffWeight, warmupSets, workSets } from '../lib/progression'
 import { adviceFor, buildEntry, buildSets, historyFor, loadDoneSessions, painFor, prIndex } from '../lib/session'
-import { incrementFor, type Settings } from '../lib/settings'
+import { incrementFor, setSetting, type Settings } from '../lib/settings'
+import { applyFeel, trainedMuscles, type Feel } from '../lib/feedback'
+import { calibrate } from '../lib/estimate'
 import { unlockAudio } from '../lib/sound'
 import { startTimer, stopTimer } from '../lib/timer'
 import { showToast } from '../lib/toast'
@@ -250,7 +252,28 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         }
       }
     })
-    const after = ref.current!
+    let after = ref.current!
+    let calMsg: string | null = null
+
+    // Nieuwe oefening: na de eerste set het gewicht van de volgende sets bijstellen
+    if (set.kind === 'work' && modeOf(entry.exerciseId, entry.assist) === 'weight' && set.weight != null && set.reps) {
+      const firstWork = entry.sets.filter((x) => x.kind === 'work' && x.done).length === 0
+      if (firstWork && !historyFor(others, entry.exerciseId, entry.slotId).length) {
+        const next = calibrate(set.weight, set.reps, set.rir, entry.target, incrementFor(settings, entry.exerciseId, entry.assist))
+        if (next != null) {
+          const goalReps = Math.round((entry.target.repMin + entry.target.repMax) / 2)
+          update((n) => {
+            for (const x of n.entries[ei].sets)
+              if (!x.done && x.kind === 'work') {
+                x.weight = next
+                x.reps = goalReps
+              }
+          })
+          after = ref.current!
+          calMsg = `${next > set.weight ? 'Dat ging vlot' : 'Dat was zwaar'}: volgende sets ${fmtNum(next)} kg × ${goalReps}`
+        }
+      }
+    }
 
     // Beloning: mijlpaal, record (confetti) of vergelijking met vorige keer
     const asDone = (s: Session): Session => ({ ...s, status: 'done' })
@@ -268,7 +291,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
       } else {
         const workIndex = entry.sets.slice(0, si).filter((x) => x.kind === 'work').length
         const fb = setFeedback(after.entries[ei].sets[si], prevWorkSets(entry, others)[workIndex], modeOf(entry.exerciseId, entry.assist))
-        if (fb) showToast(fb.text, fb.tone)
+        if (calMsg) showToast(calMsg, 'info', 3800)
+        else if (fb) showToast(fb.text, fb.tone)
       }
     }
 
@@ -538,7 +562,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
           {/* Navigatie tussen oefeningen */}
           <div className="mb-3 flex items-center gap-1.5 px-1">
             {groups.map((g, gi) => {
-              const allSetsDone = g.every((ei) => session.entries[ei].sets.every((s) => s.done || s.kind === 'warmup'))
+              const allSetsDone = g.every((ei) => session.entries[ei].sets.every((s) => s.done || s.kind !== 'work'))
               return (
                 <button
                   key={gi}
@@ -583,6 +607,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         slot={swapFor != null ? SLOT_BY_ID[session.entries[swapFor].slotId] : null}
         current={swapFor != null ? session.entries[swapFor].exerciseId : ''}
         pains={[...(session.checkin?.pain ?? []), ...(settings.joints ?? [])]}
+        settings={settings}
         onClose={() => setSwapFor(null)}
         onPick={(exId) => {
           const ei = swapFor!
@@ -664,6 +689,57 @@ function NextUp({ session, groups, page, onGo }: { session: Session; groups: num
   )
 }
 
+const FEELS: { v: Feel; label: string }[] = [
+  { v: 'meer', label: 'Kon meer' },
+  { v: 'goed', label: 'Goed' },
+  { v: 'teveel', label: 'Te veel' },
+]
+
+/** Na de training: per spier kort aangeven hoe het voelde. De app stuurt het aantal sets bij. */
+function MuscleFeedback({ session, settings }: { session: Session; settings: Settings }) {
+  const muscles = trainedMuscles(session)
+  const [feel, setFeel] = useState(session.feel ?? {})
+  if (!muscles.length) return null
+  const cycle = cycleInfo(settings.cycleAnchor ?? todayISO()).cycle
+  const pick = async (m: Muscle, f: Feel) => {
+    const prev = feel[m] as Feel | undefined
+    const next = { ...feel, [m]: f }
+    setFeel(next)
+    await db.sessions.update(session.id!, { feel: next })
+    const adj = applyFeel(settings.muscleAdj, cycle, m, f, session.id!, prev)
+    await setSetting('muscleAdj', adj)
+  }
+  const cur = (m: Muscle) => (settings.muscleAdj?.cycle === cycle ? (settings.muscleAdj.adj[m] ?? 0) : 0)
+  return (
+    <div className="mb-3 rounded-2xl bg-card2 p-3">
+      <div className="font-black">Hoe voelden je spieren?</div>
+      <p className="mb-2 text-sm text-mute">Kon je meer aan, dan krijg je volgende keer een set extra. Te veel? Eén set minder.</p>
+      <div className="flex flex-col gap-2">
+        {muscles.map((m) => (
+          <div key={m} className="flex items-center gap-2">
+            <span className="w-24 shrink-0 text-sm font-bold">
+              {MUSCLE_LABEL[m]}
+              {cur(m) !== 0 && <span className="block text-xs font-semibold text-acc">{cur(m) > 0 ? '+' : ''}{cur(m)} set</span>}
+            </span>
+            <div className="grid flex-1 grid-cols-3 gap-1">
+              {FEELS.map((f) => (
+                <button
+                  key={f.v}
+                  type="button"
+                  onClick={() => void pick(m, f.v)}
+                  className={cx('h-10 rounded-xl text-xs font-bold', feel[m] === f.v ? 'bg-brand text-white' : 'bg-card text-ink active:bg-line')}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Summary({ session, others, prs, settings, bw }: { session: Session; others: Session[]; prs: { name: string; set: LoggedSet; mode: Mode }[]; settings: Settings; bw: number }) {
   const doneSession: Session = { ...session, status: 'done' }
   const reachedBefore = reachedSet(others, bw)
@@ -687,6 +763,7 @@ function Summary({ session, others, prs, settings, bw }: { session: Session; oth
           <div className="text-mute">{fmtDay(session.date)}</div>
         </div>
       </div>
+      {settings.askFeedback && !session.deload && <MuscleFeedback session={session} settings={settings} />}
       <div className="mb-3 grid grid-cols-3 gap-2">
         {[
           { v: `${minutes}`, l: 'minuten' },
@@ -870,6 +947,7 @@ function ExerciseCard({
   // Doel in gewone taal: "3 × 6–10 · 1–2 in de tank · rust 2 min"
   const goal = [
     `${t.sets} × ${fmtRange(t.repMin, t.repMax)}${t.unit === 'sec' ? ' s' : ''}${t.perSide ? ' per kant' : ''}`,
+    entry.volAdj ? `${entry.volAdj > 0 ? '+' : ''}${entry.volAdj} set door je feedback` : null,
     t.rirMin != null ? `${fmtRange(t.rirMin, t.rirMax)} in de tank${t.star ? ' (laatste set mag tot falen)' : ''}` : null,
     slot.rest[0] === 0 ? 'direct door' : `rust ${fmtRest(slot.rest)}`,
   ]
@@ -956,7 +1034,7 @@ function ExerciseCard({
 
       <div className="flex flex-col gap-2">
         {entry.sets.map((s, si) => {
-          const label = s.kind === 'warmup' ? `W${++warmN}` : `${++workN}`
+          const label = s.kind === 'warmup' ? `W${++warmN}` : s.kind === 'drop' ? 'D' : `${++workN}`
           return (
             <SetRow
               key={si}
@@ -978,7 +1056,7 @@ function ExerciseCard({
               onCheck={() => onCheck(ei, si)}
               onUncheck={() => setPatch(si, { done: false, doneAt: undefined })}
               onRemove={
-                s.kind === 'warmup'
+                s.kind !== 'work'
                   ? () => {
                       update((n) => {
                         n.entries[ei].sets.splice(si, 1)
@@ -993,7 +1071,7 @@ function ExerciseCard({
       </div>
 
       {/* Acties als iconen met korte label, zodat niets over twee regels loopt */}
-      <div className="mt-2 grid grid-cols-4 gap-2">
+      <div className="mt-2 grid grid-cols-5 gap-2">
         {[
           { icon: <ArrowLeftRight size={19} />, label: 'Wissel', onClick: onSwap, disabled: false },
           {
@@ -1022,6 +1100,24 @@ function ExerciseCard({
                 }
               })
               setFocus(null)
+            },
+          },
+          {
+            icon: <ChevronsDown size={19} />,
+            label: 'Drop',
+            disabled: mode !== 'weight' || !entry.sets.some((x) => x.kind === 'work' && x.done && x.weight != null),
+            onClick: () => {
+              // Direct na de laatst afgewerkte set invoegen
+              let at = -1
+              entry.sets.forEach((x, i) => {
+                if ((x.kind === 'work' || x.kind === 'drop') && x.done && x.weight != null) at = i
+              })
+              const lastDone = entry.sets[at]
+              update((n) => {
+                n.entries[ei].sets.splice(at + 1, 0, { kind: 'drop', weight: Math.max(inc || 1, floorTo(lastDone.weight! * 0.75, inc || 1)), reps: null, rir: 0, done: false })
+              })
+              stopTimer()
+              setFocus({ e: ei, s: at + 1 })
             },
           },
           {

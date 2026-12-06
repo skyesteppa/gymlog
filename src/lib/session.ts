@@ -7,6 +7,9 @@ import { todayISO } from './dates'
 import { epley, floorTo, fmtNum } from './format'
 import { advise, type Advice, effectiveLoad, type HistoryItem, workSets } from './progression'
 import { incrementFor, type Settings } from './settings'
+import { estimateStart } from './estimate'
+import { applyAdj } from './feedback'
+import { exerciseName } from '../data/exercises'
 
 export interface HistRecord {
   session: Session
@@ -104,12 +107,23 @@ export function buildEntry(
 ): Entry {
   const hist = historyFor(sessions, exerciseId, slot.id, { excludeId })
   const assist = assistFor(exerciseId, hist, settings)
+  const sets = buildSets(target, exerciseId, assist, hist, settings, deload)
+  // Nooit gedaan en geen startgewicht? Schatten uit een gelijkaardige oefening.
+  let estimatedFrom: string | undefined
+  if (!hist.length && modeOf(exerciseId, assist) === 'weight' && sets.every((s) => s.weight == null)) {
+    const est = estimateStart(exerciseId, target, sessions, incrementFor(settings, exerciseId, assist))
+    if (est) {
+      for (const s of sets) s.weight = est.weight
+      estimatedFrom = est.from
+    }
+  }
   return {
     slotId: slot.id,
     exerciseId,
     target,
     assist,
-    sets: buildSets(target, exerciseId, assist, hist, settings, deload),
+    sets,
+    ...(estimatedFrom ? { estimatedFrom } : {}),
   }
 }
 
@@ -129,11 +143,13 @@ export async function createSession(workout: WorkoutId, settings: Settings, chec
   const sessions = await loadDoneSessions()
   const deload = info.phase.key === 'deload'
   const w = WORKOUT_BY_ID[workout]
-  const entries = activeSlots(w).map((slot) => {
+  let entries = activeSlots(w).map((slot) => {
     let target = targetFor(slot, info.week)
     if (checkin?.light && !deload) target = lighten(target)
     return buildEntry(slot, exerciseForWeek(slot, info.week), target, sessions, settings, deload)
   })
+  // Je spierfeedback: sets bijsturen (niet in de deloadweek of op een lichte dag)
+  if (!deload && !checkin?.light) entries = applyAdj(entries, settings.muscleAdj, info.cycle)
   const session: Session = {
     checkin,
     workout,
@@ -174,8 +190,11 @@ export function adviceFor(
     const w = entry.sets.find((s) => s.kind === 'work')?.weight
     if (w != null && (mode === 'weight' || mode === 'assist')) {
       const t = entry.target
+      if (entry.estimatedFrom)
+        return { ...adv, text: `Eerste keer: ${fmtNum(w)} kg is geschat uit je ${exerciseName(entry.estimatedFrom).toLowerCase()}. Na je eerste set stelt de app het bij.` }
       return { ...adv, text: `Eerste keer: start met ${fmtNum(w)} kg${mode === 'assist' ? ' assistentie' : ''}, mik op ${t.repMin}–${t.repMax} reps` }
     }
+    if (mode === 'weight') return { ...adv, text: `Eerste keer: kies een gewicht dat licht aanvoelt voor ${entry.target.repMin}–${entry.target.repMax} reps. Na je eerste set stelt de app bij.` }
   }
   return adv
 }
@@ -238,4 +257,32 @@ export function prIndex(entry: Entry, before: Session[]): number {
     }
   })
   return idx
+}
+
+/** Laatste moment dat je iets deed in een training (afgevinkte set of start). */
+export function lastActivity(s: Session): number {
+  let t = s.startedAt
+  for (const e of s.entries) for (const x of e.sets) if (x.done && x.doneAt && x.doneAt > t) t = x.doneAt
+  return t
+}
+
+/** Een open training die al meer dan 4 uur stilligt, is vergeten. */
+export const STALE_MS = 4 * 3600_000
+export function isStale(s: Session, now = Date.now()): boolean {
+  return s.status === 'active' && now - lastActivity(s) > STALE_MS
+}
+
+/**
+ * Open training afsluiten zonder het trainingsscherm: met afgevinkte sets → bewaren als afgewerkt
+ * (eindtijd = laatste set); zonder afgevinkte sets → wissen. Geeft de bewaarde training terug.
+ */
+export async function closeSession(s: Session): Promise<Session | null> {
+  const doneSets = s.entries.some((e) => e.sets.some((x) => x.kind === 'work' && x.done))
+  if (!doneSets) {
+    await db.sessions.delete(s.id!)
+    return null
+  }
+  const closed: Session = { ...s, status: 'done', finishedAt: lastActivity(s) }
+  await db.sessions.put(closed)
+  return closed
 }
