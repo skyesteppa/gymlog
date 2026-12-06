@@ -103,6 +103,8 @@ export function Home({
     onOpen(await createSession(w, settings, c))
   }
 
+  const perWeek = WORKOUTS.length
+
   return (
     <div className="pb-48">
       {/* Kop: begroeting, week van de cyclus en je reeks */}
@@ -126,8 +128,8 @@ export function Home({
           </div>
         </div>
         {/* Deze week */}
-        <div className="mt-4 grid grid-cols-5 gap-2">
-          {Array.from({ length: 5 }, (_, i) => {
+        <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${perWeek}, minmax(0, 1fr))` }}>
+          {Array.from({ length: perWeek }, (_, i) => {
             const s = thisWeek[i]
             return (
               <div key={i} className={cx('flex h-12 flex-col items-center justify-center rounded-xl', s ? 'bg-white' : 'bg-white/15')}>
@@ -144,7 +146,7 @@ export function Home({
           })}
         </div>
         <div className="mt-1.5 text-sm font-semibold text-white/90">
-          {thisWeek.length >= 5 ? 'Week voltooid! Sterk bezig.' : `${thisWeek.length} van 5 trainingen deze week`}
+          {thisWeek.length >= perWeek ? 'Week voltooid! Sterk bezig.' : `${thisWeek.length} van ${perWeek} trainingen deze week`}
         </div>
       </div>
 

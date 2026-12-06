@@ -1,11 +1,13 @@
 // Gymlog · meldingen versturen (Supabase Edge Function "notify").
-// Wordt aangeroepen door Database Webhooks bij nieuwe rijen in pokes, reactions en activities.
+// Wordt aangeroepen door Database Webhooks bij nieuwe rijen in pokes, reactions, activities, messages en plans.
 // Elke melding wordt eerst nagekeken in de database (geen valse meldingen mogelijk).
 import webpush from 'npm:web-push@3.6.7'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const VAPID_PUBLIC = 'BDjDF_vnFDhdeBEcq5XNg-VfKlwff-t8ar0BtqXfpuBueQnmhYVg5PqRAO-r6nKVBEufYGYLYo2GTj47z9m_uas'
 const NAMES: Record<string, string> = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', lower: 'Lower' }
+const label = (p: { name?: string; workout?: string } | null | undefined) => p?.name ?? NAMES[p?.workout ?? ''] ?? p?.workout ?? ''
+const TIME = new Intl.DateTimeFormat('nl-BE', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' })
 const ok = (x: unknown = { sent: 0 }) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } })
 
 Deno.serve(async (req) => {
@@ -43,7 +45,7 @@ Deno.serve(async (req) => {
       const { data: a } = await db.from('activities').select('user_id,payload').eq('id', r.activity_id).maybeSingle()
       if (!a || a.user_id === r.user_id) return ok()
       to = [a.user_id]
-      msg = { title: `${await nameOf(r.user_id)} reageerde ${r.emoji}`, body: `op je ${NAMES[a.payload?.workout] ?? ''}-training`, tag: 'reactie' }
+      msg = { title: `${await nameOf(r.user_id)} reageerde ${r.emoji}`, body: `op je ${label(a.payload)}-training`, tag: 'reactie' }
     } else if (table === 'activities') {
       const { data: a } = await db.from('activities').select('id,user_id,payload').eq('id', rec.id).maybeSingle()
       if (!a) return ok()
@@ -55,10 +57,23 @@ Deno.serve(async (req) => {
       const n = await nameOf(a.user_id)
       const prs = a.payload?.prs?.length ?? 0
       msg = {
-        title: `${n} deed net ${NAMES[a.payload?.workout] ?? 'een training'} 💪`,
+        title: `${n} deed net ${label(a.payload) || 'een training'} 💪`,
         body: prs ? `Met ${prs} nieuw${prs > 1 ? 'e records' : ' record'}! Stuur een 🔥` : `${a.payload?.sets ?? 0} sets in ${a.payload?.minutes ?? 0} min. Stuur een 🔥`,
         tag: `act-${a.id}`,
       }
+    } else if (table === 'messages') {
+      const { data: m } = await db.from('messages').select('id,group_id,user_id,body').eq('id', rec.id).maybeSingle()
+      if (!m) return ok()
+      const { data: mates } = await db.from('group_members').select('user_id').eq('group_id', m.group_id)
+      to = (mates ?? []).map((x) => x.user_id as string).filter((u) => u !== m.user_id)
+      const { data: g } = await db.from('groups').select('name').eq('id', m.group_id).maybeSingle()
+      msg = { title: `${await nameOf(m.user_id)} in ${g?.name ?? 'je groep'}`, body: String(m.body).slice(0, 140), tag: `msg-${m.group_id}` }
+    } else if (table === 'plans') {
+      const { data: p } = await db.from('plans').select('id,group_id,user_id,at,what').eq('id', rec.id).maybeSingle()
+      if (!p) return ok()
+      const { data: mates } = await db.from('group_members').select('user_id').eq('group_id', p.group_id)
+      to = (mates ?? []).map((x) => x.user_id as string).filter((u) => u !== p.user_id)
+      msg = { title: `${await nameOf(p.user_id)} gaat trainen 📅`, body: `${p.what} · ${TIME.format(new Date(p.at))}. Ga je mee?`, tag: `plan-${p.id}` }
     } else {
       return ok()
     }

@@ -1,12 +1,26 @@
-import { Crown, Flame, Hand, RefreshCw, Share2, Swords, Trophy, Users, Zap } from 'lucide-react'
+import { Flame, Hand, RefreshCw, Share2, Swords, Trophy, Users, Zap } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Avatar } from '../components/Avatar'
+import { GroupAdmin } from '../components/GroupAdmin'
+import { GroupBoard, PlanCard } from '../components/GroupBoard'
 import { WorkoutTile } from '../components/Icons'
 import { PushToggle } from '../components/PushToggle'
 import { Btn, Card, cx, HeroHeader, SectionTitle, Segmented, Stepper, Toggle } from '../components/ui'
-import { WORKOUT_BY_ID, type WorkoutId } from '../data/program'
+import { WORKOUT_BY_ID } from '../data/program'
 import {
   cloudReady,
   createGroup,
+  createPlan,
+  deleteMessage,
+  deletePlan,
+  newGroupCode,
+  postMessage,
+  removeMember,
+  renameGroup,
+  setPlanJoin,
+  transferAdmin,
+  unbanMember,
+  watchMessages,
   flushOutbox,
   getMyProfile,
   joinGroup,
@@ -36,27 +50,12 @@ function relDay(iso: string): string {
   return fmtDay(iso)
 }
 
-function Avatar({ p, size = 44, crown }: { p?: Profile; size?: number; crown?: boolean }) {
-  return (
-    <span className="relative inline-flex shrink-0">
-      <span className="bg-brand flex items-center justify-center rounded-full" style={{ width: size, height: size, fontSize: size * 0.5 }}>
-        {p?.emoji ?? '🙂'}
-      </span>
-      {crown && (
-        <span className="absolute -top-2 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#facc15] text-[#151833] shadow" title="Duelwinnaar van vorige week">
-          <Crown size={12} strokeWidth={2.8} />
-        </span>
-      )}
-    </span>
-  )
-}
-
 export function Group({ settings }: { settings: Settings }) {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined)
   const [data, setData] = useState<GroupData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'week' | 'feed' | 'uitdaging'>('week')
+  const [tab, setTab] = useState<'week' | 'feed' | 'prikbord' | 'uitdaging'>('week')
 
   const refresh = useCallback(async () => {
     if (!cloudReady) return
@@ -89,6 +88,21 @@ export function Group({ settings }: { settings: Settings }) {
     }
   }, [refresh])
 
+  // Prikbord live bijwerken
+  const gid = data?.group.id
+  useEffect(() => {
+    if (!gid) return
+    return watchMessages(gid, () => void refresh())
+  }, [gid, refresh])
+
+  // Ongelezen berichten (van anderen) sinds je laatst op het prikbord keek
+  const seenKey = gid ? `gymlog-seen-msg-${gid}` : ''
+  const lastOther = data ? Math.max(0, ...data.messages.filter((m) => m.user_id !== data.me).map((m) => m.id)) : 0
+  const unread = !!seenKey && lastOther > Number(localStorage.getItem(seenKey) ?? 0)
+  useEffect(() => {
+    if (tab === 'prikbord' && seenKey && lastOther) localStorage.setItem(seenKey, String(lastOther))
+  }, [tab, seenKey, lastOther])
+
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
     setError(null)
@@ -105,6 +119,15 @@ export function Group({ settings }: { settings: Settings }) {
     run(async () => {
       await sendPoke(to, kind)
       showToast(kind === 'cheer' ? `Aanmoediging gestuurd naar ${name}` : `${name} is gepord 👉`, 'good')
+    })
+
+  const isAdmin = !!data && data.group.created_by === data.me
+  const nextPlan = data?.plans.find((p) => new Date(p.at).getTime() > Date.now() - 30 * 60_000)
+  const joinPlan = (id: number, on: boolean) =>
+    void run(async () => {
+      await setPlanJoin(id, on)
+      if (on) showToast('Top, je gaat mee! 💪')
+      await refresh()
     })
 
   let body: ReactNode
@@ -135,15 +158,58 @@ export function Group({ settings }: { settings: Settings }) {
             value={tab}
             onChange={setTab}
             options={[
-              { value: 'week', label: 'Deze week' },
+              { value: 'week', label: 'Week' },
               { value: 'feed', label: 'Feed' },
-              { value: 'uitdaging', label: 'Uitdaging' },
+              { value: 'prikbord', label: unread && tab !== 'prikbord' ? 'Prikbord •' : 'Prikbord' },
+              { value: 'uitdaging', label: 'Doel' },
             ]}
           />
         </div>
+        {tab === 'week' && nextPlan && (
+          <div className="mt-4">
+            <div className="mb-1 px-1 text-sm font-bold tracking-wider text-mute uppercase">Volgende afspraak</div>
+            <PlanCard plan={nextPlan} data={data} isAdmin={isAdmin} onJoin={joinPlan} onDelete={(id) => void run(async () => { await deletePlan(id); await refresh() })} />
+          </div>
+        )}
         {tab === 'week' && <ThisWeek data={data} onPoke={poke} busy={busy} />}
+        {tab === 'prikbord' && (
+          <GroupBoard
+            data={data}
+            isAdmin={isAdmin}
+            busy={busy}
+            onPost={async (t) => {
+              let ok = false
+              await run(async () => {
+                await postMessage(data.group.id, t)
+                ok = true
+                await refresh()
+              })
+              return ok
+            }}
+            onDeleteMsg={(id) => void run(async () => { await deleteMessage(id); await refresh() })}
+            onPlan={(at, what) => void run(async () => { await createPlan(data.group.id, at, what); showToast('Afspraak gedeeld met je groep 📅'); await refresh() })}
+            onJoin={joinPlan}
+            onDeletePlan={(id) => void run(async () => { await deletePlan(id); await refresh() })}
+          />
+        )}
         {tab === 'feed' && <Feed data={data} onReact={(id, emoji, on) => run(async () => { await toggleReaction(id, emoji, on); await refresh() })} />}
         {tab === 'uitdaging' && <Challenge data={data} onGoal={(g) => run(async () => { await setMonthlyGoal(data.group.id, g); await refresh() })} />}
+
+        <GroupAdmin
+          data={data}
+          busy={busy}
+          onRemove={(id, name) => {
+            if (!window.confirm(`${name} uit de groep verwijderen? ${name} kan niet opnieuw lid worden, tenzij je die later terug toelaat.`)) return
+            void run(async () => { await removeMember(data.group.id, id); showToast(`${name} is verwijderd`); await refresh() })
+          }}
+          onMakeAdmin={(id, name) => {
+            if (!window.confirm(`${name} beheerder maken? Jij bent dan geen beheerder meer.`)) return
+            void run(async () => { await transferAdmin(data.group.id, id); showToast(`${name} is nu beheerder`); await refresh() })
+          }}
+          onRename={(name) => void run(async () => { await renameGroup(data.group.id, name); await refresh() })}
+          onNewCode={() => void run(async () => { const c = await newGroupCode(data.group.id); showToast(`Nieuwe code: ${c}`); await refresh() })}
+          onUnban={(id) => run(async () => { await unbanMember(data.group.id, id) })}
+        />
 
         <SectionTitle>Instellingen</SectionTitle>
         <Card className="flex flex-col gap-2">
@@ -158,7 +224,7 @@ export function Group({ settings }: { settings: Settings }) {
           <Btn
             variant="ghost"
             onClick={() => {
-              if (!window.confirm(`Groep "${data.group.name}" verlaten? Je kan later terug met de code ${data.group.code}.`)) return
+              if (!window.confirm(`Groep "${data.group.name}" verlaten? Je kan later terug met de code ${data.group.code}.${isAdmin && data.members.length > 1 ? ' Het langst aanwezige lid wordt dan beheerder.' : ''}`)) return
               void run(async () => {
                 await leaveGroup(data.group.id)
                 await setSetting('groupId', null)
@@ -187,7 +253,7 @@ export function Group({ settings }: { settings: Settings }) {
                   </span>
                 ))}
               </div>
-              <span className="text-sm font-semibold text-white/90">{data.members.length} leden</span>
+              <span className="text-sm font-semibold text-white/90">{data.members.length} {data.members.length === 1 ? 'lid' : 'leden'}</span>
               <button type="button" aria-label="Vernieuwen" className="ml-auto flex h-10 w-10 items-center justify-center rounded-xl bg-white/20" onClick={() => void refresh()}>
                 <RefreshCw size={18} />
               </button>
@@ -251,7 +317,7 @@ function ThisWeek({ data, onPoke, busy }: { data: GroupData; onPoke: (to: string
                   <Avatar p={who} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-black">
-                      {who?.name ?? 'Iemand'} traint {WORKOUT_BY_ID[l.workout as WorkoutId]?.name ?? l.workout}
+                      {who?.name ?? 'Iemand'} traint {l.workout in WORKOUT_BY_ID ? WORKOUT_BY_ID[l.workout].name : l.workout}
                     </div>
                     <div className="text-sm text-mute">
                       {l.sets_done}/{l.sets_total} sets{l.duo ? ` · samen met ${l.duo}` : ''}
@@ -494,6 +560,7 @@ function Feed({ data, onReact }: { data: GroupData; onReact: (id: number, emoji:
   }
   return (
     <div className="mt-4 flex flex-col gap-3">
+      <RecordWall data={data} />
       {data.activities.map((a) => (
         <FeedItem key={a.id} a={a} who={byId.get(a.user_id)} me={data.me} reactions={data.reactions.filter((r) => r.activity_id === a.id)} onReact={onReact} />
       ))}
@@ -515,7 +582,7 @@ function FeedItem({ a, who, me, reactions, onReact }: { a: Activity; who?: Profi
             {relDay(p.date)} · {p.sets} sets · {p.minutes} min{p.duo ? ` · samen met ${p.duo}` : ''}
           </div>
         </div>
-        {WORKOUT_BY_ID[p.workout] && <WorkoutTile id={p.workout} size={40} radius={12} />}
+        <WorkoutTile id={p.workout} kind={p.kind} color={p.color} size={40} radius={12} />
       </div>
       {(p.light || p.deload) && (
         <div className="mt-2 flex gap-1.5 text-xs">
@@ -599,5 +666,51 @@ function Challenge({ data, onGoal }: { data: GroupData; onGoal: (goal: number) =
         </Btn>
       </Card>
     </>
+  )
+}
+
+/** Recordmuur: de nieuwste records van iedereen (laatste 30 dagen). */
+function RecordWall({ data }: { data: GroupData }) {
+  const [all, setAll] = useState(false)
+  const byId = new Map(data.members.map((m) => [m.id, m]))
+  const since = toISO(addDays(new Date(), -30))
+  const recs = data.activities
+    .filter((a) => a.payload.date >= since)
+    .flatMap((a) => a.payload.prs.map((pr) => ({ key: `${a.id}-${pr}`, who: byId.get(a.user_id), me: a.user_id === data.me, pr, date: a.payload.date })))
+  if (!recs.length) return null
+  const shown = all ? recs : recs.slice(0, 5)
+  const count = new Map<string, number>()
+  for (const r of recs) if (r.who) count.set(r.who.name, (count.get(r.who.name) ?? 0) + 1)
+  const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0]
+  return (
+    <div className="shadow-card rounded-3xl bg-card p-4">
+      <div className="flex items-center gap-2">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#facc15] text-[#151833]">
+          <Trophy size={18} />
+        </span>
+        <div className="flex-1">
+          <div className="text-lg font-black">Recordmuur</div>
+          <div className="text-xs text-mute">
+            {recs.length} records in 30 dagen{top && top[1] > 1 ? ` · ${top[0]} is on fire 🔥` : ''}
+          </div>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-col gap-2">
+        {shown.map((r) => (
+          <div key={r.key} className="flex items-center gap-2">
+            <Avatar p={r.who} size={28} />
+            <span className="min-w-0 flex-1 text-sm">
+              <b>{r.me ? 'Jij' : (r.who?.name ?? 'Iemand')}</b> <span className="text-ink">{r.pr}</span>
+            </span>
+            <span className="shrink-0 text-xs text-mute">{relDay(r.date)}</span>
+          </div>
+        ))}
+      </div>
+      {recs.length > 5 && (
+        <button type="button" className="mt-2 text-sm font-bold text-acc" onClick={() => setAll(!all)}>
+          {all ? 'Minder tonen' : `Alle ${recs.length} tonen`}
+        </button>
+      )}
+    </div>
   )
 }

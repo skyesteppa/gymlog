@@ -3,7 +3,7 @@ import { BackButton, Btn, Card, Chip, cx, ScreenHeader, Sheet, Stepper, Toggle }
 import { EXERCISE_LIST, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
 import { activeSlots, DEFAULT_WORKOUTS, WORKOUT_META, type Slot, type Workout, type WorkoutId } from '../data/program'
 import { fmtRange, fmtRest } from '../lib/format'
-import { setSetting, type Settings } from '../lib/settings'
+import { setSetting, switchProgram, type Settings } from '../lib/settings'
 
 type SS = Slot['ss'] | undefined
 
@@ -176,10 +176,11 @@ function SlotEditor({ slot, onSave, onDelete, onClose }: { slot: Slot; onSave: (
 }
 
 export function ProgramEditor({ settings, onBack }: { settings: Settings; onBack: () => void }) {
-  const [wid, setWid] = useState<WorkoutId>('push')
+  const [widPick, setWid] = useState<WorkoutId | null>(null)
   const [edit, setEdit] = useState<Slot | null>(null)
   const [adding, setAdding] = useState(false)
   const base: Workout[] = settings.program ?? DEFAULT_WORKOUTS
+  const wid = base.some((x) => x.id === widPick) ? widPick! : base[0].id
   const w = base.find((x) => x.id === wid)!
   const slots = activeSlots(w)
   const meta = WORKOUT_META[wid]
@@ -270,7 +271,7 @@ export function ProgramEditor({ settings, onBack }: { settings: Settings; onBack
             variant="danger"
             className="mt-2"
             onClick={() => {
-              if (window.confirm('Alle aanpassingen wissen en het originele schema terugzetten?')) void setSetting('program', null)
+              if (window.confirm('Je huidige schema vervangen door het originele standaardschema (PPL + Upper/Lower)? Je historiek blijft bewaard.')) void switchProgram(settings, null)
             }}
           >
             Standaardschema herstellen

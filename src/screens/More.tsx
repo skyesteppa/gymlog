@@ -11,7 +11,17 @@ import { beep, unlockAudio } from '../lib/sound'
 
 const dateTimeFmt = new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-export function More({ settings, backupRef, onEditProgram }: { settings: Settings; backupRef?: RefObject<HTMLDivElement | null>; onEditProgram: () => void }) {
+export function More({
+  settings,
+  backupRef,
+  onEditProgram,
+  onNewPlan,
+}: {
+  settings: Settings
+  backupRef?: RefObject<HTMLDivElement | null>
+  onEditProgram: () => void
+  onNewPlan: () => void
+}) {
   const info = cycleInfo(settings.cycleAnchor ?? todayISO())
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
@@ -89,6 +99,18 @@ export function More({ settings, backupRef, onEditProgram }: { settings: Setting
       <p className="mt-1 px-1 text-sm text-mute">Auto volgt de instelling van je iPhone.</p>
 
       <SectionTitle>Schema</SectionTitle>
+      <button type="button" onClick={onNewPlan} className="shadow-card mb-2 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
+        <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">✨</span>
+        <span className="flex-1">
+          <span className="block text-lg font-black">Nieuw schema op maat</span>
+          <span className="block text-sm text-mute">
+            {settings.planProfile
+              ? `Nu: ${settings.planProfile.days} dagen · ${settings.planProfile.goal} · ${settings.planProfile.minutes} min`
+              : 'Beantwoord 7 vragen en krijg een voorstel'}
+          </span>
+        </span>
+        <span className="text-2xl text-mute">›</span>
+      </button>
       <button type="button" onClick={onEditProgram} className="shadow-card flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
         <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">✏️</span>
         <span className="flex-1">
@@ -199,7 +221,7 @@ export function More({ settings, backupRef, onEditProgram }: { settings: Setting
           label="Scherm aan houden"
           sub="Tijdens een training gaat het scherm niet op slot, zodat de timer kan piepen."
         />
-        <Toggle checked={settings.sound} onChange={(v) => void setSetting('sound', v)} label="Geluid bij einde rust" />
+        <Toggle checked={settings.sound} onChange={(v) => void setSetting('sound', v)} label="Geluid bij einde rust" sub="Klinkt over je muziek heen zonder ze te stoppen. Staat je iPhone op stil, dan hoor je het niet; het scherm knippert wel." />
         <Btn
           className="mb-2"
           onClick={() => {

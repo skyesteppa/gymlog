@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { fmtSet } from '../components/SetRow'
 import { BackButton, Card, cx, ScreenHeader, SectionTitle } from '../components/ui'
 import { MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
-import { WORKOUT_BY_ID } from '../data/program'
+import { WORKOUT_BY_ID, WORKOUTS } from '../data/program'
 import { db } from '../db'
 import { addDays, fmtShort, fmtWeekday, mondayOf, parseISO, toISO } from '../lib/dates'
 import { fmt1, fmtNum, fmtSigned } from '../lib/format'
@@ -39,9 +39,9 @@ export function Report({ monday, onBack }: { monday: string; onBack: () => void 
 
   const top = MUSCLE_ORDER.map((m) => ({ m, v: r.muscle[m], d: r.muscle[m] - r.musclePrev[m] })).filter((x) => x.v > 0 || x.d !== 0)
   const praise =
-    r.sessions.length >= 5
-      ? 'Perfecte week: alle 5 trainingen gedaan! 🏆'
-      : r.sessions.length >= 4
+    r.sessions.length >= WORKOUTS.length
+      ? `Perfecte week: alle ${WORKOUTS.length} trainingen gedaan! 🏆`
+      : r.sessions.length >= WORKOUTS.length - 1
         ? 'Sterke week! 💪'
         : r.sessions.length >= 2
           ? 'Goed bezig, blijf doorgaan. 👊'

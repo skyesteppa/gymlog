@@ -1,3 +1,4 @@
+import { WORKOUTS } from '../data/program'
 // Progressie met betekenis: mijlpalen per oefening, badges en seizoenen (= je cyclus van 8 weken).
 import { exerciseName, modeOf } from '../data/exercises'
 import type { BodyWeight, Session } from '../db'
@@ -154,7 +155,7 @@ export const BADGES: BadgeDef[] = [
   { id: 'total-10', title: 'Op dreef', desc: '10 trainingen' },
   { id: 'total-50', title: 'Vaste klant', desc: '50 trainingen' },
   { id: 'total-100', title: 'Honderdclub', desc: '100 trainingen' },
-  { id: 'perfect-week', title: 'Perfecte week', desc: '5 trainingen in één week' },
+  { id: 'perfect-week', title: 'Perfecte week', desc: 'Alle trainingen van je schema in één week' },
   { id: 'streak-4', title: 'Een maand sterk', desc: '4 weken op rij getraind' },
   { id: 'streak-8', title: 'Onstuitbaar', desc: '8 weken op rij getraind' },
   { id: 'pr-1', title: 'Eerste record', desc: 'Je eerste persoonlijk record' },
@@ -192,7 +193,7 @@ export function earnedBadges(all: Session[]): Map<BadgeId, string> {
 
     const wk = toISO(mondayOf(parseISO(s.date)))
     weeks.set(wk, (weeks.get(wk) ?? 0) + 1)
-    if ((weeks.get(wk) ?? 0) >= 5) give('perfect-week', s.date)
+    if ((weeks.get(wk) ?? 0) >= Math.max(2, WORKOUTS.length)) give('perfect-week', s.date)
     // Weken op rij tot en met deze week
     let streak = 0
     let m = parseISO(wk)

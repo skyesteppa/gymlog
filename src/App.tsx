@@ -15,6 +15,7 @@ import { Charts, ExerciseDetail, type ExerciseRef } from './screens/Charts'
 import { Home } from './screens/Home'
 import { More } from './screens/More'
 import { Onboarding } from './screens/Onboarding'
+import { PlanWizard } from './screens/PlanWizard'
 import { ProgramEditor } from './screens/ProgramEditor'
 import { Report } from './screens/Report'
 import { WorkoutScreen } from './screens/Workout'
@@ -26,6 +27,7 @@ type Route =
   | { name: 'exercise'; ref: ExerciseRef }
   | { name: 'report'; monday: string }
   | { name: 'program' }
+  | { name: 'wizard' }
 
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'home', label: 'Training', icon: <Dumbbell size={24} strokeWidth={2.2} /> },
@@ -43,7 +45,7 @@ export default function App() {
   const [scrollToBackup, setScrollToBackup] = useState(false)
 
   // Je eigen schema (of het standaardschema) actief zetten vóór er iets getekend wordt
-  if (settings) setProgram(settings.program)
+  if (settings) setProgram(settings.program, settings.programArchive)
 
   // Thema toepassen; bij "auto" ook volgen als de iPhone wisselt
   const theme = settings?.theme
@@ -107,7 +109,7 @@ export default function App() {
   }, [scrollToBackup, tab])
 
   if (!settings) return <div className="pt-safe p-6 text-mute">Laden…</div>
-  if (!settings.onboarded) return <Onboarding />
+  if (!settings.onboarded) return <Onboarding settings={settings} />
 
   const toTabs = () => setRoute({ name: 'tabs' })
   const openSession = (id: number) => setRoute({ name: 'workout', id })
@@ -120,6 +122,8 @@ export default function App() {
     content = <ExerciseDetail refEx={route.ref} onBack={toTabs} />
   } else if (route.name === 'report') {
     content = <Report monday={route.monday} onBack={toTabs} />
+  } else if (route.name === 'wizard') {
+    content = <PlanWizard settings={settings} onBack={toTabs} onDone={toTabs} />
   } else if (route.name === 'program') {
     content = <ProgramEditor settings={settings} onBack={toTabs} />
   } else if (tab === 'home') {
@@ -141,7 +145,7 @@ export default function App() {
   } else if (tab === 'charts') {
     content = <Charts settings={settings} onOpen={(ref) => setRoute({ name: 'exercise', ref })} onOpenSession={openSession} onReport={openReport} />
   } else {
-    content = <More settings={settings} backupRef={backupRef} onEditProgram={() => setRoute({ name: 'program' })} />
+    content = <More settings={settings} backupRef={backupRef} onEditProgram={() => setRoute({ name: 'program' })} onNewPlan={() => setRoute({ name: 'wizard' })} />
   }
 
   return (

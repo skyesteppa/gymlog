@@ -1,5 +1,6 @@
 // Alle oefeningen die de app kent. Het schema (program.ts) verwijst naar deze id's.
 // Beelden: free-exercise-db (publiek domein, The Unlicense), verkleind in public/ex/.
+import { EXTRA_EXERCISES } from './exercises-extra'
 
 export type Equip = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'legpress' | 'bodyweight' | 'time' | 'assist'
 
@@ -329,6 +330,9 @@ const list: Exercise[] = [
   },
 ]
 
+// Extra oefeningen (onderzoek december 2026) toevoegen aan de lijst
+list.push(...EXTRA_EXERCISES)
+
 export const EXERCISES: Record<string, Exercise> = Object.fromEntries(list.map((e) => [e.id, e]))
 export const EXERCISE_LIST = [...list].sort((a, b) => a.name.localeCompare(b.name))
 
@@ -346,6 +350,18 @@ export const DEFAULT_INCREMENT: Record<Equip, number> = {
   bodyweight: 0,
   time: 0,
   assist: 5,
+}
+
+/** Welk toestel of welke plek je nodig hebt (om te zien of het vrij is). */
+export const STATION_LABEL: Record<Equip, string> = {
+  barbell: 'stang / rek',
+  dumbbell: 'dumbbells',
+  cable: 'kabelstation',
+  machine: 'machine',
+  legpress: 'leg press / slede',
+  bodyweight: 'mat of vrije plek',
+  time: 'mat',
+  assist: 'pull-up- of assist-machine',
 }
 
 export const EQUIP_LABEL: Record<Equip, string> = {
@@ -376,14 +392,167 @@ export function exerciseImage(ex: Exercise, frame: 0 | 1): string | null {
 }
 
 /** Welke oefeningen een gevoelige plek belasten (voor waarschuwingen na de check-in). */
-export const STRESS: Record<'knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols', string[]> = {
-  knie: ['leg-press', 'leg-press-high', 'hack-squat', 'box-squat', 'leg-ext', 'leg-ext-1'],
-  onderrug: ['db-rdl', 'back-ext', 'box-squat', 'leg-press', 'hack-squat', 'cable-crunch', 'standing-calf', 'hip-thrust'],
-  schouder: ['bench', 'paused-bench', 'db-bench', 'incline-db', 'seated-db-press', 'machine-shoulder-press', 'db-lateral', 'cable-lateral', 'cable-fly', 'pec-deck', 'pullup', 'lat-pulldown', 'oh-cable-ext'],
-  elleboog: ['skullcrusher', 'oh-cable-ext', 'pushdown', 'rope-pushdown', 'vbar-pushdown', 'ez-curl', 'preacher-curl', 'cable-curl', 'incline-db-curl', 'bayesian-curl', 'pullup'],
-  pols: ['bench', 'paused-bench', 'ez-curl', 'skullcrusher', 'db-bench'],
+export type Joint = 'knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols'
+export const STRESS: Record<Joint, string[]> = {
+  knie: ['leg-press', 'leg-press-high', 'hack-squat', 'box-squat', 'leg-ext', 'leg-ext-1', 'back-squat', 'front-squat', 'goblet-squat', 'smith-squat', 'bss', 'lunge', 'step-up'],
+  onderrug: ['db-rdl', 'back-ext', 'box-squat', 'leg-press', 'hack-squat', 'cable-crunch', 'standing-calf', 'hip-thrust', 'deadlift', 'bb-rdl', 'bb-row', 'back-squat', 'front-squat', 'ohp', 'ab-wheel', 'smith-squat'],
+  schouder: ['bench', 'paused-bench', 'db-bench', 'incline-db', 'seated-db-press', 'machine-shoulder-press', 'db-lateral', 'cable-lateral', 'cable-fly', 'pec-deck', 'pullup', 'lat-pulldown', 'oh-cable-ext', 'incline-bb', 'smith-incline', 'dips', 'dips-tri', 'ohp', 'arnold', 'db-fly', 'db-pullover', 'chinup', 'close-grip-bench', 'db-oh-ext'],
+  elleboog: ['skullcrusher', 'oh-cable-ext', 'pushdown', 'rope-pushdown', 'vbar-pushdown', 'ez-curl', 'preacher-curl', 'cable-curl', 'incline-db-curl', 'bayesian-curl', 'pullup', 'chinup', 'close-grip-bench', 'dips-tri', 'db-oh-ext', 'spider-curl', 'reverse-curl'],
+  pols: ['bench', 'paused-bench', 'ez-curl', 'skullcrusher', 'db-bench', 'front-squat', 'close-grip-bench', 'pushup', 'reverse-curl', 'incline-bb'],
 }
 
 export function stressedBy(exId: string): ('knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols')[] {
   return (Object.keys(STRESS) as (keyof typeof STRESS)[]).filter((k) => STRESS[k].includes(exId))
+}
+
+// ---------- Bewegingspatronen (voor slimme wissels en het schema op maat) ----------
+
+export type Pattern =
+  | 'h-press' // horizontaal drukken (bench, chest press, push-up)
+  | 'v-press' // boven je hoofd drukken
+  | 'fly' // borst-isolatie
+  | 'lateral' // zijkant schouder
+  | 'rear-delt' // achterkant schouder
+  | 'h-pull' // roeien
+  | 'v-pull' // pull-up / pulldown
+  | 'lat-iso' // pullover / straight-arm
+  | 'shrug'
+  | 'tri' // triceps
+  | 'bi' // biceps
+  | 'squat' // knie-dominant, twee benen
+  | 'lunge' // knie-dominant, één been
+  | 'hinge' // heupscharnier (RDL, deadlift)
+  | 'hip-ext' // hip thrust, bridge, kickback
+  | 'abduction'
+  | 'adduction'
+  | 'knee-ext' // leg extension
+  | 'knee-flex' // leg curl
+  | 'calf'
+  | 'core-flex' // crunch / beenheffen
+  | 'core-stab' // plank, dead bug, pallof
+
+export const PATTERN: Record<string, Pattern> = {
+  bench: 'h-press', 'paused-bench': 'h-press', 'db-bench': 'h-press', 'incline-db': 'h-press', 'incline-bb': 'h-press', 'smith-incline': 'h-press',
+  'machine-chest-press': 'h-press', dips: 'h-press', pushup: 'h-press', 'close-grip-bench': 'tri',
+  'cable-fly': 'fly', 'pec-deck': 'fly', 'db-fly': 'fly', 'low-cable-fly': 'fly',
+  'seated-db-press': 'v-press', 'machine-shoulder-press': 'v-press', ohp: 'v-press', arnold: 'v-press',
+  'db-lateral': 'lateral', 'cable-lateral': 'lateral',
+  'rev-db-fly': 'rear-delt', 'face-pull': 'rear-delt', 'cable-rear-delt': 'rear-delt', 'reverse-pec-deck': 'rear-delt', 'rear-delt-db': 'rear-delt',
+  'tbar-row': 'h-pull', 'machine-row': 'h-pull', 'cs-row': 'h-pull', 'sa-db-row': 'h-pull', 'sa-cable-row': 'h-pull', 'bb-row': 'h-pull', 'seated-cable-row': 'h-pull', 'inverted-row': 'h-pull',
+  pullup: 'v-pull', chinup: 'v-pull', 'lat-pulldown': 'v-pull', 'ng-pulldown': 'v-pull',
+  'straight-arm-pd': 'lat-iso', 'db-pullover': 'lat-iso',
+  shrug: 'shrug',
+  skullcrusher: 'tri', pushdown: 'tri', 'oh-cable-ext': 'tri', 'rope-pushdown': 'tri', 'vbar-pushdown': 'tri', 'db-oh-ext': 'tri', 'dips-tri': 'tri',
+  'ez-curl': 'bi', 'cable-curl': 'bi', 'hammer-curl': 'bi', 'preacher-curl': 'bi', 'incline-db-curl': 'bi', 'bayesian-curl': 'bi', 'db-curl': 'bi', 'spider-curl': 'bi',
+  'concentration-curl': 'bi', 'reverse-curl': 'bi', 'cable-hammer': 'bi',
+  'leg-press': 'squat', 'leg-press-high': 'squat', 'hack-squat': 'squat', 'box-squat': 'squat', 'back-squat': 'squat', 'front-squat': 'squat', 'goblet-squat': 'squat', 'smith-squat': 'squat',
+  bss: 'lunge', lunge: 'lunge', 'step-up': 'lunge', 'spanish-squat': 'knee-ext',
+  'db-rdl': 'hinge', 'bb-rdl': 'hinge', 'sl-rdl': 'hinge', deadlift: 'hinge', 'back-ext': 'hinge', 'pull-through': 'hinge',
+  'hip-thrust': 'hip-ext', 'machine-hip-thrust': 'hip-ext', 'glute-bridge': 'hip-ext', 'glute-kickback': 'hip-ext',
+  'hip-abduction': 'abduction', 'hip-adduction': 'adduction',
+  'leg-ext': 'knee-ext', 'leg-ext-1': 'knee-ext',
+  'seated-leg-curl': 'knee-flex', 'lying-leg-curl': 'knee-flex', nordic: 'knee-flex',
+  'standing-calf': 'calf', 'lp-calf': 'calf', 'seated-calf': 'calf', 'smith-calf': 'calf',
+  'cable-crunch': 'core-flex', 'hanging-knee-raise': 'core-flex', 'hanging-leg-raise': 'core-flex', 'reverse-crunch': 'core-flex',
+  'dead-bug': 'core-stab', 'side-plank': 'core-stab', plank: 'core-stab', 'ab-wheel': 'core-stab', pallof: 'core-stab', woodchop: 'core-stab',
+}
+
+export function patternOf(exId: string): Pattern | undefined {
+  return PATTERN[exId]
+}
+
+/** Korte naam van het materiaal, voor bij een wisselvoorstel */
+export const GEAR_SHORT: Record<Equip, string> = {
+  barbell: 'stang',
+  dumbbell: 'dumbbells',
+  cable: 'kabel',
+  machine: 'machine',
+  legpress: 'machine',
+  bodyweight: 'eigen gewicht',
+  time: 'eigen gewicht',
+  assist: 'optrekstang of assist',
+}
+
+/** Volgorde van "beste vervanger" per beweging: hoe dichter bij elkaar, hoe beter de wissel. */
+const SIMILAR: string[][] = [
+  ['bench', 'paused-bench', 'db-bench', 'machine-chest-press', 'smith-incline', 'incline-db', 'incline-bb', 'pushup', 'dips'],
+  ['incline-db', 'incline-bb', 'smith-incline', 'db-bench', 'machine-chest-press', 'bench', 'pushup', 'dips'],
+  ['seated-db-press', 'machine-shoulder-press', 'arnold', 'ohp'],
+  ['cable-fly', 'pec-deck', 'low-cable-fly', 'db-fly'],
+  ['db-lateral', 'cable-lateral'],
+  ['reverse-pec-deck', 'cable-rear-delt', 'face-pull', 'rev-db-fly', 'rear-delt-db'],
+  ['cs-row', 'machine-row', 'tbar-row', 'seated-cable-row', 'sa-db-row', 'sa-cable-row', 'bb-row', 'inverted-row'],
+  ['pullup', 'chinup', 'lat-pulldown', 'ng-pulldown'],
+  ['lat-pulldown', 'ng-pulldown', 'pullup', 'chinup'],
+  ['straight-arm-pd', 'db-pullover'],
+  ['oh-cable-ext', 'db-oh-ext', 'skullcrusher', 'rope-pushdown', 'pushdown', 'vbar-pushdown', 'close-grip-bench', 'dips-tri'],
+  ['rope-pushdown', 'pushdown', 'vbar-pushdown', 'oh-cable-ext', 'db-oh-ext', 'skullcrusher', 'dips-tri', 'close-grip-bench'],
+  ['ez-curl', 'cable-curl', 'db-curl', 'preacher-curl', 'spider-curl', 'incline-db-curl', 'bayesian-curl', 'concentration-curl'],
+  ['hammer-curl', 'cable-hammer', 'reverse-curl'],
+  ['hack-squat', 'leg-press', 'leg-press-high', 'smith-squat', 'back-squat', 'box-squat', 'front-squat', 'goblet-squat'],
+  ['back-squat', 'box-squat', 'front-squat', 'smith-squat', 'hack-squat', 'leg-press', 'goblet-squat'],
+  ['bss', 'lunge', 'step-up'],
+  ['db-rdl', 'bb-rdl', 'sl-rdl', 'deadlift', 'back-ext', 'pull-through'],
+  ['hip-thrust', 'machine-hip-thrust', 'glute-bridge', 'glute-kickback'],
+  ['seated-leg-curl', 'lying-leg-curl', 'nordic'],
+  ['leg-ext', 'leg-ext-1', 'spanish-squat'],
+  ['standing-calf', 'smith-calf', 'lp-calf', 'seated-calf'],
+  ['cable-crunch', 'hanging-knee-raise', 'hanging-leg-raise', 'reverse-crunch'],
+  ['dead-bug', 'pallof', 'plank', 'side-plank', 'ab-wheel', 'woodchop'],
+]
+
+function similarity(from: string, to: string): number {
+  let best = 0
+  for (const list of SIMILAR) {
+    const i = list.indexOf(from)
+    const j = list.indexOf(to)
+    if (i !== 0 || j < 0) continue
+    best = Math.max(best, 10 - j)
+  }
+  if (best) return best
+  for (const list of SIMILAR) {
+    const i = list.indexOf(from)
+    const j = list.indexOf(to)
+    if (i >= 0 && j >= 0) best = Math.max(best, 6 - Math.abs(i - j))
+  }
+  return best
+}
+
+export interface Alternative {
+  id: string
+  /** Waarom dit een goed alternatief is */
+  reason: string
+  /** Belast een gevoelige plek die de huidige oefening wél belast, niet */
+  friendlier: ('knie' | 'onderrug' | 'schouder' | 'elleboog' | 'pols')[]
+}
+
+/**
+ * Alternatieven voor één specifieke oefening: eerst dezelfde beweging (zelfde spier eerst),
+ * dan dezelfde hoofdspier. Gewrichtsvriendelijkere opties krijgen voorrang als je pijn hebt.
+ */
+export function alternativesFor(exId: string, pains: string[] = []): Alternative[] {
+  const ex = EXERCISES[exId]
+  if (!ex) return []
+  const pat = PATTERN[exId]
+  const mine = stressedBy(exId)
+  const make = (o: Exercise, reason: string): Alternative => ({
+    id: o.id,
+    reason,
+    friendlier: mine.filter((j) => !stressedBy(o.id).includes(j)),
+  })
+  const samePattern = EXERCISE_LIST.filter((o) => o.id !== exId && pat && PATTERN[o.id] === pat).map((o) =>
+    make(o, `zelfde beweging · ${GEAR_SHORT[o.equip]}`),
+  )
+  const sameMuscle = EXERCISE_LIST.filter((o) => o.id !== exId && PATTERN[o.id] !== pat && o.primary[0] === ex.primary[0]).map((o) => make(o, `zelfde spiergroep · ${GEAR_SHORT[o.equip]}`))
+  const score = (a: Alternative) => {
+    const o = EXERCISES[a.id]
+    let s = similarity(exId, a.id)
+    if (o.primary[0] === ex.primary[0]) s += 2
+    // Last van een gewricht? Dan eerst de oefeningen die die plek sparen
+    if (pains.some((p) => a.friendlier.includes(p as Alternative['friendlier'][number]))) s += 20
+    // Belast een pijnlijke plek nog steeds? Naar achteren
+    if (pains.some((p) => stressedBy(a.id).includes(p as Alternative['friendlier'][number]))) s -= 5
+    return -s
+  }
+  return [...samePattern.sort((a, b) => score(a) - score(b)), ...sameMuscle.sort((a, b) => score(a) - score(b))]
 }

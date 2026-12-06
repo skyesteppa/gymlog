@@ -10,7 +10,7 @@ import { PlateSheet } from '../components/PlateSheet'
 import { SetRow, fmtSet } from '../components/SetRow'
 import { SwapSheet } from '../components/SwapSheet'
 import { BackButton, Btn, cx, ScreenHeader, Sheet } from '../components/ui'
-import { EXERCISES, exerciseName, modeOf, stressedBy, type Mode } from '../data/exercises'
+import { EXERCISES, exerciseName, modeOf, STATION_LABEL, stressedBy, type Mode } from '../data/exercises'
 import { SLOT_BY_ID, WORKOUT_BY_ID, WORKOUT_META, suggestedSwaps, supersetPartner, type Slot } from '../data/program'
 import { db, PAINS, type Entry, type LoggedSet, type Pain, type Session } from '../db'
 import { exerciseForWeek, phaseOf } from '../lib/cycle'
@@ -202,7 +202,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   const workSetsTotal = session ? session.entries.reduce((a, e) => a + e.sets.filter((s) => s.kind === 'work').length, 0) : 0
   useEffect(() => {
     if (!session || session.status !== 'active' || !settings.groupId || !settings.shareWorkouts) return
-    void setLive(session.workout, workSetsDone, workSetsTotal, session.duo?.partner ?? null, workSetsDone === 0)
+    void setLive(WORKOUT_BY_ID[session.workout].name, workSetsDone, workSetsTotal, session.duo?.partner ?? null, workSetsDone === 0)
   }, [session?.status, session?.workout, workSetsDone, workSetsTotal, session?.duo?.partner, settings.groupId, settings.shareWorkouts])
 
   if (session === undefined) return <div className="p-6 text-mute">Laden…</div>
@@ -561,6 +561,8 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
 
           <div className="flex flex-col gap-3">{page < lastPage ? renderGroup(groups[page]) : finishBlock}</div>
 
+          {page < lastPage && <NextUp session={session} groups={groups} page={page} onGo={goPage} />}
+
           <div className="mt-3 grid grid-cols-2 gap-2">
             <Btn className="flex items-center justify-center gap-1" disabled={page === 0} onClick={() => goPage(page - 1)}>
               <ChevronLeft size={20} /> Vorige
@@ -580,6 +582,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
       <SwapSheet
         slot={swapFor != null ? SLOT_BY_ID[session.entries[swapFor].slotId] : null}
         current={swapFor != null ? session.entries[swapFor].exerciseId : ''}
+        pains={[...(session.checkin?.pain ?? []), ...(settings.joints ?? [])]}
         onClose={() => setSwapFor(null)}
         onPick={(exId) => {
           const ei = swapFor!
@@ -598,6 +601,65 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
           Terug naar start
         </Btn>
       </Sheet>
+    </div>
+  )
+}
+
+/** "Hierna": de volgende oefening en het toestel, plus snel wisselen als dat bezet is. */
+function NextUp({ session, groups, page, onGo }: { session: Session; groups: number[][]; page: number; onGo: (p: number) => void }) {
+  const [pick, setPick] = useState(false)
+  const isOpen = (g: number[]) => g.some((ei) => session.entries[ei].sets.some((s) => !s.done && s.kind === 'work'))
+  // Eerstvolgende groep die nog niet af is (na de huidige, anders vooraan)
+  const order = [...groups.keys()].filter((gi) => gi !== page)
+  const after = order.filter((gi) => gi > page)
+  const nextIdx = [...after, ...order.filter((gi) => gi < page)].find((gi) => isOpen(groups[gi]))
+  const others = order.filter((gi) => gi !== nextIdx && isOpen(groups[gi]))
+  if (nextIdx == null) return null
+  const describe = (g: number[]) =>
+    g.map((ei) => {
+      const e = session.entries[ei]
+      const ex = EXERCISES[e.exerciseId]
+      return { name: exerciseName(e.exerciseId), station: ex ? STATION_LABEL[ex.equip] : '', sets: e.sets.filter((s) => s.kind === 'work' && !s.done).length }
+    })
+  return (
+    <div className="mt-3 rounded-3xl border-2 border-dashed border-line p-3">
+      <div className="mb-1 text-xs font-black tracking-wider text-mute uppercase">Hierna</div>
+      <button type="button" onClick={() => onGo(nextIdx)} className="flex w-full items-center gap-3 text-left">
+        <div className="min-w-0 flex-1">
+          {describe(groups[nextIdx]).map((d) => (
+            <div key={d.name}>
+              <div className="truncate text-lg font-black">{d.name}</div>
+              <div className="text-sm text-mute">
+                {d.station} · {d.sets} {d.sets === 1 ? 'set' : 'sets'}
+              </div>
+            </div>
+          ))}
+        </div>
+        <ChevronRight size={22} className="shrink-0 text-mute" />
+      </button>
+      {others.length > 0 && (
+        <>
+          <button type="button" onClick={() => setPick((v) => !v)} className="mt-2 h-10 w-full rounded-xl bg-card2 text-sm font-bold">
+            {pick ? 'Verberg' : 'Bezet? Doe eerst iets anders'}
+          </button>
+          {pick && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {others.map((gi) => (
+                <button key={gi} type="button" onClick={() => onGo(gi)} className="flex items-center justify-between rounded-xl bg-card2 px-3 py-2 text-left active:bg-line">
+                  <span className="min-w-0">
+                    {describe(groups[gi]).map((d) => (
+                      <span key={d.name} className="block truncate text-sm font-bold">
+                        {d.name} <span className="font-normal text-mute">· {d.station}</span>
+                      </span>
+                    ))}
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-mute" />
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </div>
   )
 }

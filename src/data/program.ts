@@ -1,6 +1,9 @@
 // Het startschema. In de app aan te passen via Meer → Schema aanpassen (eigen versie in de instellingen).
 
-export type WorkoutId = 'push' | 'pull' | 'legs' | 'upper' | 'lower'
+/** Id van een training: 'push', 'pull', … of een id uit een schema op maat (bv. 'fb-a'). */
+export type WorkoutId = string
+/** Soort training: bepaalt het icoon */
+export type WorkoutKind = 'push' | 'pull' | 'legs' | 'upper' | 'lower' | 'full'
 
 export interface Slot {
   id: string
@@ -32,6 +35,10 @@ export interface Workout {
   id: WorkoutId
   name: string
   slots: Slot[]
+  /** Soort (voor het icoon); standaard = de id */
+  kind?: WorkoutKind
+  /** Eigen kleur (schema op maat) */
+  color?: string
 }
 
 export const DEFAULT_WORKOUTS: Workout[] = [
@@ -104,28 +111,59 @@ export const DEFAULT_WORKOUTS: Workout[] = [
   },
 ]
 
-/** Kleur en icoon per training (kleur werkt met witte tekst erop). */
-export const WORKOUT_META: Record<WorkoutId, { color: string; emoji: string }> = {
-  push: { color: '#ea580c', emoji: '💥' },
-  pull: { color: '#2563eb', emoji: '🧗' },
-  legs: { color: '#15803d', emoji: '🦵' },
-  upper: { color: '#9333ea', emoji: '💪' },
-  lower: { color: '#db2777', emoji: '⚡' },
+/** Kleur per soort training (werkt met witte tekst erop). */
+export const KIND_COLOR: Record<WorkoutKind, string> = {
+  push: '#ea580c',
+  pull: '#2563eb',
+  legs: '#15803d',
+  upper: '#9333ea',
+  lower: '#db2777',
+  full: '#0891b2',
 }
+
+/** Kleur per training. Ook voor trainingen uit een vorig schema (historiek) of onbekende ids. */
+export const WORKOUT_META: Record<WorkoutId, { color: string }> = new Proxy({} as Record<WorkoutId, { color: string }>, {
+  get(target, key: string) {
+    if (key in target) return target[key]
+    if (key in KIND_COLOR) return { color: KIND_COLOR[key as WorkoutKind] }
+    return { color: '#64748b' }
+  },
+})
 
 // ---------- Huidig schema (standaard of je eigen versie) ----------
 
 /** Het schema dat nu actief is. Wordt vervangen door setProgram(). */
 export let WORKOUTS: Workout[] = DEFAULT_WORKOUTS
-export const WORKOUT_BY_ID = {} as Record<WorkoutId, Workout>
+const byId: Record<WorkoutId, Workout> = {}
+/** Training op id. Onbekend (bv. uit een gewist schema) → een lege training met een leesbare naam. */
+export const WORKOUT_BY_ID: Record<WorkoutId, Workout> = new Proxy(byId, {
+  get(target, key: string) {
+    if (key in target) return target[key]
+    if (typeof key !== 'string') return undefined
+    return { id: key, name: key.charAt(0).toUpperCase() + key.slice(1).replace(/-/g, ' '), slots: [] }
+  },
+  has(target, key) {
+    return key in target
+  },
+})
+let archiveRef: Workout[] | undefined = undefined
+/** Trainingen uit vorige schema's: blijven opzoekbaar voor je historiek */
+let ARCHIVE: Workout[] = []
 export const SLOT_BY_ID: Record<string, Slot> = {}
 let currentRef: Workout[] | null | undefined = undefined
 
 function rebuild() {
   for (const k of Object.keys(SLOT_BY_ID)) delete SLOT_BY_ID[k]
   // Standaard-slots blijven altijd opzoekbaar, zodat oude trainingen nooit breken
-  for (const w of DEFAULT_WORKOUTS) for (const s of w.slots) SLOT_BY_ID[s.id] = s
+  for (const k of Object.keys(byId)) delete byId[k]
+  for (const k of Object.keys(WORKOUT_META)) delete (WORKOUT_META as Record<string, unknown>)[k]
+  for (const w of [...DEFAULT_WORKOUTS, ...ARCHIVE]) {
+    byId[w.id] = w
+    if (w.color) WORKOUT_META[w.id] = { color: w.color }
+    for (const s of w.slots) SLOT_BY_ID[s.id] = s
+  }
   for (const w of WORKOUTS) {
+    if (w.color) WORKOUT_META[w.id] = { color: w.color }
     WORKOUT_BY_ID[w.id] = w
     for (const s of w.slots) SLOT_BY_ID[s.id] = s
   }
@@ -133,9 +171,11 @@ function rebuild() {
 rebuild()
 
 /** Zet het actieve schema (null = standaardschema). */
-export function setProgram(custom: Workout[] | null | undefined) {
-  if (custom === currentRef) return
+export function setProgram(custom: Workout[] | null | undefined, archive?: Workout[]) {
+  if (custom === currentRef && archive === archiveRef) return
   currentRef = custom
+  archiveRef = archive
+  ARCHIVE = archive ?? []
   WORKOUTS = custom && custom.length ? custom : DEFAULT_WORKOUTS
   rebuild()
 }

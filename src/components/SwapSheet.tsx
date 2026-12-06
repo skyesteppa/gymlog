@@ -1,65 +1,120 @@
 import { useState } from 'react'
-import { EXERCISE_LIST, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises'
+import { alternativesFor, EXERCISES, GEAR_SHORT, EXERCISE_LIST, exerciseImage, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER, patternOf } from '../data/exercises'
 import { suggestedSwaps, type Slot } from '../data/program'
 import { Sheet } from './ui'
 
-export function SwapSheet({ slot, current, onPick, onClose }: { slot: Slot | null; current: string; onPick: (id: string) => void; onClose: () => void }) {
+const JOINT_LABEL: Record<string, string> = { knie: 'knie', onderrug: 'onderrug', schouder: 'schouder', elleboog: 'elleboog', pols: 'pols' }
+
+export function SwapSheet({
+  slot,
+  current,
+  pains = [],
+  onPick,
+  onClose,
+}: {
+  slot: Slot | null
+  current: string
+  /** Gevoelige plekken van vandaag (check-in) of uit je profiel */
+  pains?: string[]
+  onPick: (id: string) => void
+  onClose: () => void
+}) {
   const [q, setQ] = useState('')
+  const [showAll, setShowAll] = useState(false)
   if (!slot) return null
-  const suggested = suggestedSwaps(slot, current)
+  const fromSchema = suggestedSwaps(slot, current)
+  const alts = alternativesFor(current, pains).filter((a) => !fromSchema.includes(a.id))
+  const best = alts.slice(0, 6)
   const query = q.trim().toLowerCase()
   const all = EXERCISE_LIST.filter((e) => e.id !== current && e.name.toLowerCase().includes(query))
+  const cur = EXERCISES[current]
 
-  const Row = ({ id, hint }: { id: string; hint?: string }) => (
-    <button
-      type="button"
-      className="flex min-h-14 w-full items-center justify-between rounded-xl bg-card2 px-4 text-left text-lg font-semibold active:bg-line"
-      onClick={() => {
-        onPick(id)
-        setQ('')
-      }}
-    >
-      <span>{exerciseName(id)}</span>
-      {hint && <span className="text-sm text-mute">{hint}</span>}
-    </button>
-  )
+  const pick = (id: string) => {
+    onPick(id)
+    setQ('')
+    setShowAll(false)
+  }
+
+  const Card = ({ id, hint, friendlier }: { id: string; hint: string; friendlier?: string[] }) => {
+    const ex = EXERCISES[id]
+    const img = ex ? exerciseImage(ex, 1) : null
+    const kind = friendlier?.filter((j) => pains.includes(j)) ?? []
+    return (
+      <button type="button" className="flex min-h-16 w-full items-center gap-3 rounded-xl bg-card2 p-2 pr-3 text-left active:bg-line" onClick={() => pick(id)}>
+        {img ? (
+          <img src={img} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-lg bg-white object-cover" />
+        ) : (
+          <div className="h-12 w-12 shrink-0 rounded-lg bg-line" />
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block text-base leading-tight font-semibold">{exerciseName(id)}</span>
+          <span className="block text-sm text-mute">{hint}</span>
+          {kind.length > 0 && <span className="mt-0.5 inline-block rounded-full bg-good/15 px-2 py-0.5 text-xs font-bold text-good">sparend voor je {kind.map((j) => JOINT_LABEL[j]).join(' en ')}</span>}
+        </span>
+      </button>
+    )
+  }
 
   return (
     <Sheet open title="Wissel oefening" onClose={onClose}>
       <p className="mb-3 text-mute">
-        Nu: <span className="font-semibold text-ink">{exerciseName(current)}</span>. De wissel geldt alleen voor deze training.
+        Nu: <span className="font-semibold text-ink">{exerciseName(current)}</span>
+        {cur && <> · {MUSCLE_LABEL[cur.primary[0]].toLowerCase()}</>}. De wissel geldt alleen voor deze training.
       </p>
-      {suggested.length > 0 && !query && (
+      {!query && (
         <>
-          <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Voorgesteld</h3>
-          <div className="mb-4 flex flex-col gap-2">
-            {suggested.map((id) => (
-              <Row key={id} id={id} hint={id === slot.ex ? 'schema' : id === slot.exB ? 'variant B' : 'alternatief'} />
-            ))}
-          </div>
+          {fromSchema.length > 0 && (
+            <>
+              <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Uit je schema</h3>
+              <div className="mb-4 flex flex-col gap-2">
+                {fromSchema.map((id) => (
+                  <Card key={id} id={id} hint={id === slot.ex ? 'zoals gepland' : id === slot.exB ? 'variant B' : 'jouw alternatief'} />
+                ))}
+              </div>
+            </>
+          )}
+          {best.length > 0 && (
+            <>
+              <h3 className="mb-1 text-sm font-bold tracking-wider text-mute uppercase">Beste alternatieven</h3>
+              <p className="mb-2 text-sm text-mute">
+                {patternOf(current) ? 'Zelfde beweging en spieren, ander toestel. Handig als iets bezet is.' : 'Traint dezelfde spieren.'}
+              </p>
+              <div className="mb-4 flex flex-col gap-2">
+                {best.map((a) => (
+                  <Card key={a.id} id={a.id} hint={a.reason} friendlier={a.friendlier} />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
-      <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Alle oefeningen</h3>
+      <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Iets anders kiezen</h3>
       <input
         className="mb-3 h-12 w-full rounded-xl bg-bg px-4 text-ink outline-none focus:ring-2 focus:ring-acc"
-        placeholder="Zoek…"
+        placeholder="Zoek in alle oefeningen…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      {MUSCLE_ORDER.map((m) => {
-        const group = all.filter((e) => e.primary[0] === m)
-        if (!group.length) return null
-        return (
-          <div key={m} className="mb-3">
-            <div className="mb-1.5 px-1 text-sm font-bold text-acc">{MUSCLE_LABEL[m]}</div>
-            <div className="flex flex-col gap-2">
-              {group.map((e) => (
-                <Row key={e.id} id={e.id} />
-              ))}
+      {!query && !showAll ? (
+        <button type="button" className="h-12 w-full rounded-xl bg-card2 font-semibold text-acc active:bg-line" onClick={() => setShowAll(true)}>
+          Toon alle {EXERCISE_LIST.length} oefeningen
+        </button>
+      ) : (
+        MUSCLE_ORDER.map((m) => {
+          const group = all.filter((e) => e.primary[0] === m)
+          if (!group.length) return null
+          return (
+            <div key={m} className="mb-3">
+              <div className="mb-1.5 px-1 text-sm font-bold text-acc">{MUSCLE_LABEL[m]}</div>
+              <div className="flex flex-col gap-2">
+                {group.map((e) => (
+                  <Card key={e.id} id={e.id} hint={GEAR_SHORT[e.equip]} />
+                ))}
+              </div>
             </div>
-          </div>
-        )
-      })}
+          )
+        })
+      )}
     </Sheet>
   )
 }

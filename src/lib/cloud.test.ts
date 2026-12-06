@@ -23,7 +23,7 @@ describe('delen met de groep', () => {
   it('deelt alleen trainingsinfo en records, geen notities of pijn', () => {
     const before = [sess(1, '2026-11-24', 55)]
     const p = workoutPayload(sess(2, '2026-12-01', 60), before)
-    expect(p).toEqual({ workout: 'push', date: '2026-12-01', sets: 1, minutes: 55, week: 3, light: true, deload: false, prs: ['Barbell bench press 60 kg × 5'] })
+    expect(p).toEqual({ workout: 'push', name: 'Push', kind: 'push', color: '#ea580c', date: '2026-12-01', sets: 1, minutes: 55, week: 3, light: true, deload: false, prs: ['Barbell bench press 60 kg × 5'] })
     const json = JSON.stringify(p)
     expect(json).not.toContain('privé')
     expect(json).not.toContain('knie')

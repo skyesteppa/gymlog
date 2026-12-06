@@ -3,7 +3,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { SUPABASE_KEY, SUPABASE_URL } from '../cloud-config'
 import { exerciseName, modeOf } from '../data/exercises'
-import { WORKOUT_BY_ID, type WorkoutId } from '../data/program'
+import { WORKOUT_BY_ID, WORKOUT_META, type WorkoutId } from '../data/program'
 import { db, type Session } from '../db'
 import { fmtNum } from './format'
 import { workSets } from './progression'
@@ -44,9 +44,36 @@ export interface Group {
   name: string
   code: string
   monthly_goal: number
+  /** De beheerder (maker) van de groep */
+  created_by?: string
+}
+export interface Message {
+  id: number
+  group_id: string
+  user_id: string
+  body: string
+  created_at: string
+}
+export interface Plan {
+  id: number
+  group_id: string
+  user_id: string
+  at: string
+  what: string
+  /** Wie meegaat (zonder de maker) */
+  joins: string[]
+}
+export interface Ban {
+  user_id: string
+  name: string
+  emoji: string
 }
 export interface WorkoutPayload {
   workout: WorkoutId
+  /** Naam, soort en kleur van de training (schema's verschillen per persoon) */
+  name?: string
+  kind?: string
+  color?: string
   date: string
   sets: number
   minutes: number
@@ -163,13 +190,17 @@ export interface GroupData {
   reactions: Reaction[]
   /** Wie er nu traint (laatste 90 minuten bijgewerkt) */
   live: LiveStatus[]
+  /** Prikbord: laatste berichten, oudste eerst */
+  messages: Message[]
+  /** Afspraken om samen te trainen (vanaf 3 uur geleden) */
+  plans: Plan[]
 }
 
 /** Alles voor het groepsscherm. null = je bent (niet meer) lid van deze groep. */
 export async function loadGroup(groupId: string): Promise<GroupData | null> {
   const me = await ensureUser()
   const s = sb()
-  const g = await s.from('groups').select('id,name,code,monthly_goal').eq('id', groupId).maybeSingle()
+  const g = await s.from('groups').select('id,name,code,monthly_goal,created_by').eq('id', groupId).maybeSingle()
   if (g.error) throw nice(g.error)
   if (!g.data) return null
   const m = await s.from('group_members').select('user_id,joined_at').eq('group_id', groupId)
@@ -177,16 +208,24 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
   const ids = (m.data ?? []).map((x) => x.user_id as string)
   const joined = new Map((m.data ?? []).map((x) => [x.user_id as string, x.joined_at as string]))
   const since = new Date(Date.now() - 90 * 60_000).toISOString()
-  const [p, a, l] = await Promise.all([
+  const planSince = new Date(Date.now() - 3 * 3600_000).toISOString()
+  const [p, a, l, msg, pl] = await Promise.all([
     s.from('profiles').select('id,name,emoji').in('id', ids),
     s.from('activities').select('id,user_id,kind,payload,created_at').in('user_id', ids).order('created_at', { ascending: false }).limit(400),
     s.from('live_status').select('user_id,workout,sets_done,sets_total,duo,updated_at').in('user_id', ids).gte('updated_at', since),
+    s.from('messages').select('id,group_id,user_id,body,created_at').eq('group_id', groupId).order('created_at', { ascending: false }).limit(80),
+    s.from('plans').select('id,group_id,user_id,at,what').eq('group_id', groupId).gte('at', planSince).order('at').limit(30),
   ])
   if (p.error) throw nice(p.error)
   if (a.error) throw nice(a.error)
   const acts = (a.data ?? []) as Activity[]
   const r = acts.length ? await s.from('reactions').select('activity_id,user_id,emoji').in('activity_id', acts.map((x) => x.id)) : { data: [], error: null }
   if (r.error) throw nice(r.error)
+  // Prikbord en afspraken zijn optioneel (bestaan pas na schema-v3.sql)
+  const plans = pl.error ? [] : ((pl.data ?? []) as Omit<Plan, 'joins'>[])
+  const pj = plans.length ? await s.from('plan_joins').select('plan_id,user_id').in('plan_id', plans.map((x) => x.id)) : { data: [], error: null }
+  const joins = new Map<number, string[]>()
+  for (const j of (pj.data ?? []) as { plan_id: number; user_id: string }[]) joins.set(j.plan_id, [...(joins.get(j.plan_id) ?? []), j.user_id])
   const members = ((p.data ?? []) as Profile[]).map((x) => ({ ...x, joined_at: joined.get(x.id) }))
   return {
     me,
@@ -196,6 +235,8 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
     reactions: (r.data ?? []) as Reaction[],
     // Live-status is optioneel: bestaat de tabel nog niet, dan gewoon leeg
     live: l.error ? [] : ((l.data ?? []) as LiveStatus[]),
+    messages: msg.error ? [] : ((msg.data ?? []) as Message[]).reverse(),
+    plans: plans.map((x) => ({ ...x, joins: joins.get(x.id) ?? [] })),
   }
 }
 
@@ -221,8 +262,12 @@ export function workoutPayload(s: Session, before: Session[]): WorkoutPayload {
     const val = mode === 'time' ? `${set.reps} s` : mode === 'reps' ? `${set.reps} reps` : `${fmtNum(set.weight)} kg × ${set.reps}`
     prs.push(`${exerciseName(e.exerciseId)} ${val}`)
   }
+  const w = WORKOUT_BY_ID[s.workout]
   return {
     workout: s.workout,
+    name: w.name,
+    kind: w.kind ?? s.workout,
+    color: WORKOUT_META[s.workout].color,
     date: s.date,
     sets: s.entries.reduce((a, e) => a + workSets(e.sets).length, 0),
     minutes: Math.round(((s.finishedAt ?? Date.now()) - s.startedAt) / 60_000),
@@ -269,7 +314,7 @@ export async function flushOutbox(): Promise<number> {
 }
 
 export function workoutLabel(p: WorkoutPayload): string {
-  return WORKOUT_BY_ID[p.workout]?.name ?? p.workout
+  return p.name ?? WORKOUT_BY_ID[p.workout]?.name ?? p.workout
 }
 
 // ---------- Nu in de gym ----------
@@ -337,4 +382,67 @@ export function pokeText(kind: PokeKind, name: string): string {
   if (kind === 'cheer') return `${name} moedigt je aan! 🔥`
   if (kind === 'nudge') return `${name} port je: tijd voor een training! 👉`
   return `${name} heeft een spotter nodig!`
+}
+
+// ---------- Beheerder ----------
+
+async function rpc(fn: string, args: Record<string, unknown>): Promise<unknown> {
+  await ensureUser()
+  const { data, error } = await sb().rpc(fn, args)
+  if (error) {
+    if (/could not find the function|does not exist/i.test(error.message)) throw new Error('Deze functie staat nog niet aan in de database (schema-v3.sql).')
+    throw nice(error)
+  }
+  return data
+}
+
+export const removeMember = (groupId: string, userId: string) => rpc('remove_member', { p_group: groupId, p_user: userId }) as Promise<void>
+export const transferAdmin = (groupId: string, userId: string) => rpc('transfer_admin', { p_group: groupId, p_user: userId }) as Promise<void>
+export const renameGroup = (groupId: string, name: string) => rpc('rename_group', { p_group: groupId, p_name: name.trim().slice(0, 40) }) as Promise<void>
+export const newGroupCode = (groupId: string) => rpc('new_group_code', { p_group: groupId }) as Promise<string>
+export const listBans = async (groupId: string) => ((await rpc('list_bans', { p_group: groupId })) ?? []) as Ban[]
+export const unbanMember = (groupId: string, userId: string) => rpc('unban_member', { p_group: groupId, p_user: userId }) as Promise<void>
+
+// ---------- Prikbord en afspraken ----------
+
+export async function postMessage(groupId: string, body: string): Promise<void> {
+  const uid = await ensureUser()
+  const text = body.trim().slice(0, 500)
+  if (!text) return
+  const { error } = await sb().from('messages').insert({ group_id: groupId, user_id: uid, body: text })
+  if (error) throw nice(error)
+}
+
+export async function deleteMessage(id: number): Promise<void> {
+  const { error } = await sb().from('messages').delete().eq('id', id)
+  if (error) throw nice(error)
+}
+
+export async function createPlan(groupId: string, at: Date, what: string): Promise<void> {
+  const uid = await ensureUser()
+  const { error } = await sb().from('plans').insert({ group_id: groupId, user_id: uid, at: at.toISOString(), what: what.trim().slice(0, 60) || 'Training' })
+  if (error) throw nice(error)
+}
+
+export async function deletePlan(id: number): Promise<void> {
+  const { error } = await sb().from('plans').delete().eq('id', id)
+  if (error) throw nice(error)
+}
+
+export async function setPlanJoin(planId: number, on: boolean): Promise<void> {
+  const uid = await ensureUser()
+  const q = on
+    ? sb().from('plan_joins').upsert({ plan_id: planId, user_id: uid }, { onConflict: 'plan_id,user_id', ignoreDuplicates: true })
+    : sb().from('plan_joins').delete().eq('plan_id', planId).eq('user_id', uid)
+  const { error } = await q
+  if (error) throw nice(error)
+}
+
+/** Live nieuwe berichten op het prikbord. Geeft een functie terug om te stoppen. */
+export function watchMessages(groupId: string, onNew: () => void): () => void {
+  const ch = sb()
+    .channel(`msg-${groupId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `group_id=eq.${groupId}` }, () => onNew())
+    .subscribe()
+  return () => void sb().removeChannel(ch)
 }

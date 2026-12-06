@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { WORKOUT_META } from '../data/program'
+import { WORKOUT_META, WORKOUTS } from '../data/program'
 import type { Session } from '../db'
 import { addDays, mondayOf, toISO, todayISO } from '../lib/dates'
 import { Card, cx } from './ui'
@@ -76,10 +76,10 @@ export function Calendar({ sessions, onOpen }: { sessions: Session[]; onOpen: (i
         })}
       </div>
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-mute">
-        {Object.entries(WORKOUT_META).map(([id, m]) => (
-          <span key={id} className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />
-            {id.charAt(0).toUpperCase() + id.slice(1)}
+        {WORKOUTS.map((w) => (
+          <span key={w.id} className="flex items-center gap-1">
+            <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: WORKOUT_META[w.id].color }} />
+            {w.name}
           </span>
         ))}
       </div>

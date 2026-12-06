@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { DEFAULT_INCREMENT, EXERCISES } from '../data/exercises'
 import { START_WEIGHTS, type Workout } from '../data/program'
+import type { Joint } from '../data/exercises'
+import type { PlanProfile } from './generator'
 import type { ThemePref } from './theme'
 
 export interface Settings {
@@ -36,6 +38,12 @@ export interface Settings {
   groupId: string | null
   /** Trainingen automatisch delen met de groep */
   shareWorkouts: boolean
+  /** Gevoelige plekken (uit de schema-wizard): wissels sparen deze */
+  joints: Joint[]
+  /** Antwoorden van de schema-wizard, of null */
+  planProfile: PlanProfile | null
+  /** Trainingen uit vorige schema's (voor je historiek) */
+  programArchive: Workout[]
 }
 
 export type Goal = 'opbouwen' | 'behouden' | 'afvallen'
@@ -65,6 +73,9 @@ export const DEFAULT_SETTINGS: Settings = {
   reportSeen: null,
   groupId: null,
   shareWorkouts: true,
+  joints: [],
+  planProfile: null,
+  programArchive: [],
 }
 
 export async function loadSettings(): Promise<Settings> {
@@ -93,4 +104,13 @@ export function incrementFor(settings: Settings, exId: string, assist?: boolean)
   }
   if (custom != null) return custom
   return ex ? DEFAULT_INCREMENT[ex.equip] : 2.5
+}
+
+/** Ander schema actief zetten. Het vorige schema gaat naar het archief, zodat je historiek leesbaar blijft. */
+export async function switchProgram(settings: Settings, next: Workout[] | null) {
+  if (settings.program) {
+    const keep = [...settings.programArchive, ...settings.program]
+    await setSetting('programArchive', keep.slice(-60))
+  }
+  await setSetting('program', next)
 }
