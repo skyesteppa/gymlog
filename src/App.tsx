@@ -149,7 +149,7 @@ export default function App() {
   } else if (tab === 'body') {
     content = <Body settings={settings} />
   } else if (tab === 'group') {
-    content = <Group settings={settings} />
+    content = <Group settings={settings} onOpenSession={openSession} />
   } else if (tab === 'charts') {
     content = <Charts settings={settings} onOpen={(ref) => setRoute({ name: 'exercise', ref })} onOpenSession={openSession} onReport={openReport} />
   } else {

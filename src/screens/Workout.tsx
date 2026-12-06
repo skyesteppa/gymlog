@@ -21,11 +21,12 @@ import { adviceFor, buildEntry, buildSets, historyFor, loadDoneSessions, painFor
 import { incrementFor, setSetting, type Settings } from '../lib/settings'
 import { applyFeel, trainedMuscles, type Feel } from '../lib/feedback'
 import { calibrate } from '../lib/estimate'
+import { ghostsFor } from '../lib/ghost'
 import { unlockAudio } from '../lib/sound'
 import { startTimer, stopTimer } from '../lib/timer'
 import { showToast } from '../lib/toast'
 import { useWakeLock } from '../lib/wakelock'
-import { clearLive, cloudReady, getMyProfile, queueWorkout, setLive } from '../lib/cloud'
+import { attachPhotoToSession, clearLive, cloudReady, getMyProfile, loadGroup, queueWorkout, setLive } from '../lib/cloud'
 import { duoSendSet, joinDuo, leaveDuo, useDuo } from '../lib/duo'
 import { DuoBar, DuoSheet } from '../components/Duo'
 
@@ -145,6 +146,11 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   }, [])
 
   useWakeLock(settings.keepAwake && session?.status === 'active')
+  // Groepsgegevens verversen voor de "ghost" (wat deden je vrienden op deze oefening?)
+  const gid = settings.groupId
+  useEffect(() => {
+    if (cloudReady && gid && navigator.onLine) void loadGroup(gid).catch(() => {})
+  }, [gid])
 
   const groups = useMemo(() => (session ? groupsOf(session) : []), [session])
 
@@ -740,6 +746,48 @@ function MuscleFeedback({ session, settings }: { session: Session; settings: Set
   )
 }
 
+function relDayShort(iso: string): string {
+  const d = Math.round((Date.parse(todayISO()) - Date.parse(iso)) / 86_400_000)
+  return d <= 0 ? 'vandaag' : d === 1 ? 'gisteren' : `${d} d geleden`
+}
+
+/** Na de training: gym-selfie delen met je groep. */
+function SelfieButton({ session }: { session: Session }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle')
+  return (
+    <>
+      <button
+        type="button"
+        disabled={state !== 'idle'}
+        onClick={() => input.current?.click()}
+        className="mb-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-acc/50 font-bold text-acc disabled:opacity-60"
+      >
+        {state === 'busy' ? 'Foto uploaden…' : state === 'done' ? '✓ Foto gedeeld met je groep' : '📸 Gym-selfie delen met je groep'}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          setState('busy')
+          attachPhotoToSession(session, f).then(
+            () => setState('done'),
+            (err: Error) => {
+              setState('idle')
+              showToast(err.message, 'warn', 5000)
+            },
+          )
+        }}
+      />
+    </>
+  )
+}
+
 function Summary({ session, others, prs, settings, bw }: { session: Session; others: Session[]; prs: { name: string; set: LoggedSet; mode: Mode }[]; settings: Settings; bw: number }) {
   const doneSession: Session = { ...session, status: 'done' }
   const reachedBefore = reachedSet(others, bw)
@@ -763,6 +811,7 @@ function Summary({ session, others, prs, settings, bw }: { session: Session; oth
           <div className="text-mute">{fmtDay(session.date)}</div>
         </div>
       </div>
+      {cloudReady && settings.groupId && settings.shareWorkouts && <SelfieButton session={session} />}
       {settings.askFeedback && !session.deload && <MuscleFeedback session={session} settings={settings} />}
       <div className="mb-3 grid grid-cols-3 gap-2">
         {[
@@ -976,6 +1025,11 @@ function ExerciseCard({
               </span>
             </div>
           )}
+          {ghostsFor(entry.exerciseId).map((g) => (
+            <div key={g.name} className="mt-0.5 truncate text-sm font-semibold text-info">
+              {g.emoji} {g.name}: {g.weight ? `${fmtNum(g.weight)} kg × ${g.reps}` : `${g.reps} ${mode === 'time' ? 's' : 'reps'}`} · {relDayShort(g.date)}
+            </div>
+          ))}
           {swapped && <div className="text-sm text-warn">Gewisseld (schema: {exerciseName(planned)})</div>}
           {slot.note && <div className="text-sm font-semibold text-warn">{slot.note}</div>}
         </div>

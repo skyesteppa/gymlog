@@ -1,5 +1,5 @@
 // Gymlog · meldingen versturen (Supabase Edge Function "notify").
-// Wordt aangeroepen door Database Webhooks bij nieuwe rijen in pokes, reactions, activities, messages en plans,
+// Wordt aangeroepen door Database Webhooks bij nieuwe rijen in pokes, reactions, activities, messages, plans en comments,
 // en door de app zelf voor de rustmelding (kind: 'rest' / 'rest-cancel').
 // Elke melding wordt eerst nagekeken in de database (geen valse meldingen mogelijk).
 import webpush from 'npm:web-push@3.6.7'
@@ -137,6 +137,20 @@ Deno.serve(async (req) => {
       const { data: mates } = await db.from('group_members').select('user_id').eq('group_id', p.group_id)
       to = (mates ?? []).map((x) => x.user_id as string).filter((u) => u !== p.user_id)
       msg = { title: `${await nameOf(p.user_id)} gaat trainen 📅`, body: `${p.what} · ${TIME.format(new Date(p.at))}. Ga je mee?`, tag: `plan-${p.id}` }
+    } else if (table === 'comments') {
+      const { data: c } = await db.from('comments').select('id,activity_id,user_id,body').eq('id', rec.id).maybeSingle()
+      if (!c) return ok()
+      const { data: a } = await db.from('activities').select('user_id,payload').eq('id', c.activity_id).maybeSingle()
+      if (!a) return ok()
+      // De eigenaar van de training + wie er eerder op reageerde
+      const { data: others } = await db.from('comments').select('user_id').eq('activity_id', c.activity_id)
+      to = [...new Set([a.user_id as string, ...(others ?? []).map((x) => x.user_id as string)])].filter((u) => u !== c.user_id)
+      const n = await nameOf(c.user_id)
+      msg = {
+        title: `${n} reageerde 💬`,
+        body: `"${String(c.body).slice(0, 120)}" · ${label(a.payload)}-training`,
+        tag: `com-${c.activity_id}`,
+      }
     } else {
       return ok()
     }

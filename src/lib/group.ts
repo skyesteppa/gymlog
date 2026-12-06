@@ -37,16 +37,20 @@ export interface Streak {
   /** Aantal volle weken op rij waarin iedereen het doel haalde */
   weeks: number
   /** Status deze week per lid */
-  thisWeek: { id: string; count: number; done: boolean }[]
+  thisWeek: { id: string; count: number; done: boolean; joker?: boolean }[]
   /** Iedereen deze week al binnen? */
   thisWeekDone: boolean
 }
 
-export function groupStreak(acts: GActivity[], members: GMember[], today = new Date()): Streak {
+/**
+ * Groepsreeks. jokers = "userId|maandag": wie een joker inzette (ziek, op reis), telt die week als gehaald.
+ */
+export function groupStreak(acts: GActivity[], members: GMember[], today = new Date(), jokers: Set<string> = new Set()): Streak {
   const per = countsPerWeek(acts)
   const thisMon = toISO(mondayOf(today))
   const cur = per.get(thisMon) ?? new Map()
-  const thisWeek = members.map((m) => ({ id: m.id, count: cur.get(m.id) ?? 0, done: (cur.get(m.id) ?? 0) >= WEEK_GOAL }))
+  const ok = (id: string, week: string, c: Map<string, number>) => (c.get(id) ?? 0) >= WEEK_GOAL || jokers.has(`${id}|${week}`)
+  const thisWeek = members.map((m) => ({ id: m.id, count: cur.get(m.id) ?? 0, done: ok(m.id, thisMon, cur), joker: jokers.has(`${m.id}|${thisMon}`) }))
   const thisWeekDone = thisWeek.length > 0 && thisWeek.every((x) => x.done)
   let weeks = 0
   let w = addDays(parseISO(thisMon), -7)
@@ -55,7 +59,7 @@ export function groupStreak(acts: GActivity[], members: GMember[], today = new D
     const inWeek = membersIn(members, key)
     if (!inWeek.length) break
     const c = per.get(key) ?? new Map()
-    if (!inWeek.every((m) => (c.get(m.id) ?? 0) >= WEEK_GOAL)) break
+    if (!inWeek.every((m) => ok(m.id, key, c))) break
     weeks++
     w = addDays(w, -7)
   }

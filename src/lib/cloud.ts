@@ -2,8 +2,9 @@
 // je trainingen (soort, sets, duur, records). Gewicht, taille en foto's blijven op je iPhone.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { SUPABASE_KEY, SUPABASE_URL } from '../cloud-config'
-import { exerciseName, modeOf } from '../data/exercises'
-import { WORKOUT_BY_ID, WORKOUT_META, type WorkoutId } from '../data/program'
+import { EXERCISES, exerciseName, modeOf } from '../data/exercises'
+import { BADGES, earnedBadges } from './achievements'
+import { WORKOUT_BY_ID, WORKOUT_META, WORKOUTS, type WorkoutId } from '../data/program'
 import { db, type Session } from '../db'
 import { fmtNum } from './format'
 import { workSets } from './progression'
@@ -83,6 +84,31 @@ export interface WorkoutPayload {
   prs: string[]
   /** Samen getraind met (naam) */
   duo?: string
+  /** Sets per hoofdspier (voor de thema-uitdaging) */
+  muscles?: Record<string, number>
+  /** Startuur (0–23) */
+  hour?: number
+  /** Trainingen per week in je schema */
+  perWeek?: number
+  /** Beste set per oefening: [gewicht, reps] (voor "ghost": wat deed je vriend?) */
+  top?: Record<string, [number, number]>
+  /** Oefeningen van deze training: [id, sets, minReps, maxReps] (om ze over te nemen) */
+  ex?: [string, number, number, number][]
+  /** Nieuw verdiende badges (titels) */
+  badges?: string[]
+  /** Foto in de opslag (pad) */
+  photo?: string
+}
+export interface Comment {
+  id: number
+  activity_id: number
+  user_id: string
+  body: string
+  created_at: string
+}
+export interface Joker {
+  user_id: string
+  week: string
 }
 export interface Activity {
   id: number
@@ -194,6 +220,12 @@ export interface GroupData {
   messages: Message[]
   /** Afspraken om samen te trainen (vanaf 3 uur geleden) */
   plans: Plan[]
+  /** Reacties (tekst) op trainingen, oudste eerst */
+  comments: Comment[]
+  /** Ingezette jokers voor de groepsreeks */
+  jokers: Joker[]
+  /** Foto-pad → tijdelijke link om te tonen */
+  photoUrls: Record<string, string>
 }
 
 /** Alles voor het groepsscherm. null = je bent (niet meer) lid van deze groep. */
@@ -226,8 +258,20 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
   const pj = plans.length ? await s.from('plan_joins').select('plan_id,user_id').in('plan_id', plans.map((x) => x.id)) : { data: [], error: null }
   const joins = new Map<number, string[]>()
   for (const j of (pj.data ?? []) as { plan_id: number; user_id: string }[]) joins.set(j.plan_id, [...(joins.get(j.plan_id) ?? []), j.user_id])
+  // Reacties, jokers en foto's (optioneel: bestaan pas na schema-v5.sql)
+  const actIds = acts.slice(0, 150).map((x) => x.id)
+  const [cm, jk] = await Promise.all([
+    actIds.length ? s.from('comments').select('id,activity_id,user_id,body,created_at').in('activity_id', actIds).order('created_at').limit(500) : Promise.resolve({ data: [], error: null }),
+    s.from('streak_jokers').select('user_id,week').in('user_id', ids),
+  ])
+  const photoPaths = acts.slice(0, 60).map((x) => x.payload.photo).filter((x): x is string => !!x)
+  const photoUrls: Record<string, string> = {}
+  if (photoPaths.length) {
+    const { data: signed } = await s.storage.from('photos').createSignedUrls(photoPaths, 3600)
+    for (const x of signed ?? []) if (x.signedUrl && x.path) photoUrls[x.path] = x.signedUrl
+  }
   const members = ((p.data ?? []) as Profile[]).map((x) => ({ ...x, joined_at: joined.get(x.id) }))
-  return {
+  const result: GroupData = {
     me,
     group: g.data as Group,
     members,
@@ -237,7 +281,12 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
     live: l.error ? [] : ((l.data ?? []) as LiveStatus[]),
     messages: msg.error ? [] : ((msg.data ?? []) as Message[]).reverse(),
     plans: plans.map((x) => ({ ...x, joins: joins.get(x.id) ?? [] })),
+    comments: cm.error ? [] : ((cm.data ?? []) as Comment[]),
+    jokers: jk.error ? [] : ((jk.data ?? []) as Joker[]),
+    photoUrls,
   }
+  saveGhostCache(result)
+  return result
 }
 
 export async function toggleReaction(activityId: number, emoji: string, on: boolean): Promise<void> {
@@ -263,6 +312,23 @@ export function workoutPayload(s: Session, before: Session[]): WorkoutPayload {
     prs.push(`${exerciseName(e.exerciseId)} ${val}`)
   }
   const w = WORKOUT_BY_ID[s.workout]
+  const muscles: Record<string, number> = {}
+  const top: Record<string, [number, number]> = {}
+  const ex: [string, number, number, number][] = []
+  for (const e of s.entries) {
+    const ws = workSets(e.sets)
+    const m = EXERCISES[e.exerciseId]?.primary[0]
+    if (m && ws.length) muscles[m] = (muscles[m] ?? 0) + ws.length
+    const mode = modeOf(e.exerciseId, e.assist)
+    if (ws.length && mode !== 'assist') {
+      const best = [...ws].sort((a, b) => (b.weight ?? 0) * (1 + (b.reps ?? 0) / 30) - (a.weight ?? 0) * (1 + (a.reps ?? 0) / 30))[0]
+      top[e.exerciseId] = [mode === 'weight' ? (best.weight ?? 0) : 0, best.reps ?? 0]
+    }
+    if (ex.length < 12) ex.push([e.exerciseId, e.target.sets, e.target.repMin, e.target.repMax])
+  }
+  const had = earnedBadges(before)
+  const now = earnedBadges([...before, { ...s, status: 'done' }])
+  const badges = BADGES.filter((b) => now.has(b.id) && !had.has(b.id)).map((b) => b.title)
   return {
     workout: s.workout,
     name: w.name,
@@ -276,6 +342,12 @@ export function workoutPayload(s: Session, before: Session[]): WorkoutPayload {
     deload: s.deload,
     prs: prs.slice(0, 5),
     ...(s.duo ? { duo: s.duo.partner } : {}),
+    muscles,
+    hour: new Date(s.startedAt).getHours(),
+    perWeek: WORKOUTS.length,
+    top,
+    ex,
+    ...(badges.length ? { badges: badges.slice(0, 3) } : {}),
   }
 }
 
@@ -445,4 +517,121 @@ export function watchMessages(groupId: string, onNew: () => void): () => void {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `group_id=eq.${groupId}` }, () => onNew())
     .subscribe()
   return () => void sb().removeChannel(ch)
+}
+
+// ---------- Reacties, foto's en jokers ----------
+
+export async function addComment(activityId: number, body: string): Promise<void> {
+  const uid = await ensureUser()
+  const text = body.trim().slice(0, 300)
+  if (!text) return
+  const { error } = await sb().from('comments').insert({ activity_id: activityId, user_id: uid, body: text })
+  if (error) throw nice(error)
+}
+
+export async function deleteComment(id: number): Promise<void> {
+  const { error } = await sb().from('comments').delete().eq('id', id)
+  if (error) throw nice(error)
+}
+
+/** Joker inzetten voor deze week (ziek, op reis…): telt mee als gehaald voor de groepsreeks. Max 1 per maand. */
+export async function useJoker(monday: string): Promise<void> {
+  const uid = await ensureUser()
+  const { error } = await sb().from('streak_jokers').insert({ user_id: uid, week: monday })
+  if (error) throw new Error(/row-level|policy/i.test(error.message) ? 'Je joker van deze maand is al gebruikt.' : nice(error).message)
+}
+
+export async function removeJoker(monday: string): Promise<void> {
+  const uid = await ensureUser()
+  const { error } = await sb().from('streak_jokers').delete().eq('user_id', uid).eq('week', monday)
+  if (error) throw nice(error)
+}
+
+/** Foto verkleinen (max 1080 px, JPEG) zodat ze snel laadt en weinig plaats inneemt. */
+export async function shrinkPhoto(file: Blob, max = 1080): Promise<Blob> {
+  const bmp = await createImageBitmap(file)
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(bmp.width * scale)
+  c.height = Math.round(bmp.height * scale)
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
+  bmp.close?.()
+  return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Foto verwerken mislukt'))), 'image/jpeg', 0.74))
+}
+
+async function uploadPhoto(file: Blob, name: string): Promise<string> {
+  const uid = await ensureUser()
+  const small = await shrinkPhoto(file)
+  const path = `${uid}/${name}.jpg`
+  const { error } = await sb().storage.from('photos').upload(path, small, { contentType: 'image/jpeg', upsert: true })
+  if (error) throw new Error(/bucket|not found/i.test(error.message) ? 'Foto\'s staan nog niet aan in de database (schema-v5.sql).' : `Foto uploaden mislukt: ${error.message}`)
+  return path
+}
+
+/** Foto toevoegen aan een gedeelde training (ook als die nog in de wachtrij staat). */
+export async function attachPhotoToSession(s: Session, file: Blob): Promise<void> {
+  const clientId = `s${s.id}-${s.startedAt}`
+  const path = await uploadPhoto(file, clientId)
+  const queued = await db.outbox.where('clientId').equals(clientId).first()
+  if (queued) {
+    await db.outbox.update(queued.id!, { payload: { ...queued.payload, photo: path } })
+    void flushOutbox()
+    return
+  }
+  const uid = await ensureUser()
+  const { data, error } = await sb().from('activities').select('id,payload').eq('client_id', `${uid}-${clientId}`).maybeSingle()
+  if (error) throw nice(error)
+  if (!data) throw new Error('Deze training is (nog) niet gedeeld met je groep.')
+  const { error: e2 } = await sb().from('activities').update({ payload: { ...data.payload, photo: path } }).eq('id', data.id)
+  if (e2) throw nice(e2)
+}
+
+/** Foto toevoegen aan een eigen training in de feed. */
+export async function attachPhotoToActivity(a: Activity, file: Blob): Promise<void> {
+  const path = await uploadPhoto(file, `a${a.id}`)
+  const { error } = await sb().from('activities').update({ payload: { ...a.payload, photo: path } }).eq('id', a.id)
+  if (error) throw nice(error)
+}
+
+/** Foto wissen (eigen foto, of als beheerder die van een lid). */
+export async function removePhoto(a: Activity, isOwner: boolean): Promise<void> {
+  if (!a.payload.photo) return
+  const { error } = await sb().storage.from('photos').remove([a.payload.photo])
+  if (error) throw nice(error)
+  if (isOwner) {
+    const { photo: _drop, ...rest } = a.payload
+    void _drop
+    await sb().from('activities').update({ payload: rest }).eq('id', a.id)
+  }
+}
+
+// ---------- Cache voor tijdens de training (ghost) ----------
+
+const CACHE = 'gymlog.groupcache'
+export interface GhostCache {
+  me: string
+  members: Pick<Profile, 'id' | 'name' | 'emoji'>[]
+  acts: { user_id: string; date: string; top?: Record<string, [number, number]> }[]
+}
+
+export function saveGhostCache(d: GroupData) {
+  try {
+    const c: GhostCache = {
+      me: d.me,
+      members: d.members.map((m) => ({ id: m.id, name: m.name, emoji: m.emoji })),
+      acts: d.activities.filter((a) => a.payload.top && a.user_id !== d.me).slice(0, 120).map((a) => ({ user_id: a.user_id, date: a.payload.date, top: a.payload.top })),
+    }
+    localStorage.setItem(CACHE, JSON.stringify(c))
+  } catch {
+    /* vol of privémodus */
+  }
+}
+
+export function readGhostCache(): GhostCache | null {
+  try {
+    const raw = localStorage.getItem(CACHE)
+    return raw ? (JSON.parse(raw) as GhostCache) : null
+  } catch {
+    return null
+  }
 }
