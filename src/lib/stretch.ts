@@ -13,6 +13,9 @@ export interface Routine {
   /** Voor welke spieren */
   focus: string
   ids: string[]
+  /** Waarop de routine gebaseerd is (om opnieuw op te bouwen, bv. alleen staand) */
+  muscles: MuscleSets
+  max: number
 }
 
 const POS_ORDER: Record<Position, number> = { staand: 0, knielend: 1, zittend: 2, liggend: 3 }
@@ -31,14 +34,16 @@ export function musclesOf(s: Session): MuscleSets {
 }
 
 /** Bouw een routine van ±max oefeningen die de zwaarst getrainde zones het meest aandacht geeft. */
-export function buildRoutine(muscles: MuscleSets, max = 7): string[] {
+export function buildRoutine(muscles: MuscleSets, max = 7, standing = false): string[] {
   const weight = new Map<Area, number>()
   for (const [m, n] of Object.entries(muscles) as [Muscle, number][]) {
     MUSCLE_AREAS[m].forEach((a, i) => weight.set(a, (weight.get(a) ?? 0) + n * (i === 0 ? 1 : 0.6)))
   }
-  const finisher = (picked: Stretch[]) => (picked.some((s) => s.pos === 'liggend') ? 'knees-chest' : 'childs-pose')
+  // Rustige afsluiter: liggend of knielend, of bij een staande routine voorover hangen
+  const finisher = (picked: Stretch[]) => (standing ? 'toe-touch' : picked.some((s) => s.pos === 'liggend') ? 'knees-chest' : 'childs-pose')
   const picked: Stretch[] = []
-  const pool = STRETCHES.filter((s) => s.id !== 'childs-pose' && s.id !== 'knees-chest')
+  const skip = standing ? ['toe-touch'] : ['childs-pose', 'knees-chest']
+  const pool = STRETCHES.filter((s) => !skip.includes(s.id) && (!standing || s.pos === 'staand'))
   while (picked.length < max - 1) {
     let best: Stretch | null = null
     let bestScore = 0
@@ -55,7 +60,8 @@ export function buildRoutine(muscles: MuscleSets, max = 7): string[] {
     // Gedekte zones minder zwaar laten wegen, zodat de routine gevarieerd blijft
     best.areas.forEach((a, i) => weight.set(a, (weight.get(a) ?? 0) * (i === 0 ? 0.35 : 0.7)))
   }
-  picked.sort((a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos])
+  // Eerst bewegend losmaken, dan aanhouden; van staand naar liggend
+  picked.sort((a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos] || Number(!!b.dynamic) - Number(!!a.dynamic))
   return [...picked.map((s) => s.id), finisher(picked)]
 }
 
@@ -65,9 +71,10 @@ export const PRESETS: { key: string; title: string; focus: string; muscles: Musc
   { key: 'heel', title: 'Hele lichaam', focus: 'Van nek tot kuiten', muscles: { quads: 4, hamstrings: 5, billen: 4, borst: 4, rug: 5, schouders: 3, kuiten: 2 } },
 ]
 
-export function presetRoutine(key: string): Routine {
+export function presetRoutine(key: string, standing = false): Routine {
   const p = PRESETS.find((x) => x.key === key) ?? PRESETS[2]
-  return { title: p.title, focus: p.focus, ids: buildRoutine(p.muscles, key === 'heel' ? 8 : 7) }
+  const max = key === 'heel' ? 8 : 7
+  return { title: p.title, focus: p.focus, ids: buildRoutine(p.muscles, max, standing), muscles: p.muscles, max }
 }
 
 export function routineMinutes(ids: string[]): number {
@@ -89,7 +96,7 @@ export function focusText(m: MuscleSets, n = 3): string {
  * De dag na een training: een routine voor de spieren die je gisteren trainde.
  * null als je gisteren niet trainde of vandaag al stretchte.
  */
-export function dayAfterRoutine(done: Session[], stretchedOn: string[], today = todayISO()): Routine | null {
+export function dayAfterRoutine(done: Session[], stretchedOn: string[], today = todayISO(), standing = false): Routine | null {
   if (stretchedOn.includes(today)) return null
   const yesterday = toISO(addDays(new Date(`${today}T12:00:00`), -1))
   const ys = done.filter((s) => s.status === 'done' && s.date === yesterday)
@@ -97,5 +104,5 @@ export function dayAfterRoutine(done: Session[], stretchedOn: string[], today = 
   const m: MuscleSets = {}
   for (const s of ys) for (const [k, v] of Object.entries(musclesOf(s)) as [Muscle, number][]) m[k] = (m[k] ?? 0) + v
   if (!Object.keys(m).length) return null
-  return { title: 'Herstel na gisteren', focus: focusText(m), ids: buildRoutine(m) }
+  return { title: 'Herstel na gisteren', focus: focusText(m), ids: buildRoutine(m, 7, standing), muscles: m, max: 7 }
 }

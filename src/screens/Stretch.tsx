@@ -2,13 +2,13 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Ring } from '../components/Icons'
-import { BackButton, Btn, cx, ScreenHeader } from '../components/ui'
+import { BackButton, Btn, cx, ScreenHeader, Toggle } from '../components/ui'
 import { AREA_LABEL, STRETCH_BY_ID, stretchImage, stretchSeconds, type Stretch } from '../data/stretches'
 import { todayISO } from '../lib/dates'
 import { setSetting, type Settings } from '../lib/settings'
 import { chime, unlockAudio } from '../lib/sound'
 import type { Routine } from '../lib/stretch'
-import { routineMinutes } from '../lib/stretch'
+import { buildRoutine, routineMinutes } from '../lib/stretch'
 import { useWakeLock } from '../lib/wakelock'
 
 interface Step {
@@ -74,7 +74,14 @@ function Details({ s }: { s: Stretch }) {
   )
 }
 
-export function StretchScreen({ routine, settings, onBack }: { routine: Routine; settings: Settings; onBack: () => void }) {
+export function StretchScreen({ routine: initial, settings, onBack }: { routine: Routine; settings: Settings; onBack: () => void }) {
+  // De routine werd opgebouwd met de keuze van bij het openen; verandert die, dan opnieuw opbouwen
+  const [builtStanding] = useState(settings.stretchStanding)
+  const [standing, setStanding] = useState(settings.stretchStanding)
+  const routine = useMemo(
+    () => (standing === builtStanding ? initial : { ...initial, ids: buildRoutine(initial.muscles, initial.max, standing) }),
+    [initial, standing, builtStanding],
+  )
   const list = useMemo(() => routine.ids.map((id) => STRETCH_BY_ID[id]).filter(Boolean), [routine])
   const steps = useMemo(() => buildSteps(list), [list])
   const [phase, setPhase] = useState<'overview' | 'run' | 'done'>('overview')
@@ -145,6 +152,16 @@ export function StretchScreen({ routine, settings, onBack }: { routine: Routine;
             <b>Waarom stretchen?</b> Het maakt je soepeler, zodat je squats, deadlifts en drukoefeningen beter uitvoert, en het helpt je ontspannen.
             Eerlijk: tegen spierpijn helpt het weinig. Rustig wandelen voelt daarvoor vaak beter. Hou elke stretch rustig aan, adem door en ga nooit tot pijn.
           </div>
+          <Toggle
+            checked={standing}
+            onChange={(v) => {
+              setStanding(v)
+              setOpen(null)
+              void setSetting('stretchStanding', v)
+            }}
+            label="Alleen staand"
+            sub="Geen mat nodig: handig in de gym, op kantoor of als je niet op de grond wil."
+          />
           {list.map((s, i) => {
             const isOpen = open === s.id
             return (

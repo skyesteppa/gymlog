@@ -44,3 +44,21 @@ describe('stretchen', () => {
     for (const k of ['benen', 'boven', 'heel']) expect(presetRoutine(k).ids.length).toBeGreaterThanOrEqual(5)
   })
 })
+
+describe('alleen staand', () => {
+  it('benen: alleen staande stretches, eerst bewegend, afsluiten met voorover hangen', () => {
+    const ids = buildRoutine({ quads: 9, hamstrings: 6, billen: 6, kuiten: 3 }, 7, true)
+    expect(ids.every((id) => STRETCH_BY_ID[id].pos === 'staand')).toBe(true)
+    expect(ids[ids.length - 1]).toBe('toe-touch')
+    const areas = new Set(ids.flatMap((id) => STRETCH_BY_ID[id].areas))
+    for (const a of ['quads', 'hamstrings', 'billen', 'kuiten']) expect(areas.has(a as never), a).toBe(true)
+    const firstStatic = ids.findIndex((id) => !STRETCH_BY_ID[id].dynamic)
+    expect(ids.slice(firstStatic).some((id) => STRETCH_BY_ID[id].dynamic)).toBe(false)
+    expect(routineMinutes(ids)).toBeLessThanOrEqual(10)
+  })
+  it('bovenlijf staand werkt ook', () => {
+    const ids = buildRoutine({ borst: 8, rug: 6, schouders: 5 }, 7, true)
+    expect(ids.length).toBeGreaterThanOrEqual(5)
+    expect(ids.every((id) => STRETCH_BY_ID[id].pos === 'staand')).toBe(true)
+  })
+})

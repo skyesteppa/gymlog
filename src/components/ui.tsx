@@ -170,7 +170,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 
 export function Toggle({ checked, onChange, label, sub }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string }) {
   return (
-    <button type="button" className="flex min-h-14 w-full items-center justify-between gap-3 text-left" onClick={() => onChange(!checked)}>
+    <button type="button" role="switch" aria-checked={checked} className="flex min-h-14 w-full items-center justify-between gap-3 text-left" onClick={() => onChange(!checked)}>
       <span>
         <span className="block text-base font-semibold">{label}</span>
         {sub && <span className="block text-sm text-mute">{sub}</span>}

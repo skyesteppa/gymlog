@@ -93,7 +93,7 @@ export function Home({
   const backupAge = settings.lastBackup ? (Date.now() - settings.lastBackup) / DAY : Infinity
   const needsBackup = done.length > 0 && backupAge > 7
 
-  const afterRoutine = dayAfterRoutine(done, settings.stretchLog ?? [])
+  const afterRoutine = dayAfterRoutine(done, settings.stretchLog ?? [], undefined, settings.stretchStanding)
   const rec = recommend(done, monday)
   const recW = WORKOUT_BY_ID[rec]
   const recLast = done.find((s) => s.workout === rec)?.date
@@ -231,7 +231,7 @@ export function Home({
           </button>
         )}
 
-        <RecoveryCard sessions={done} onStretch={onStretch} />
+        <RecoveryCard sessions={done} standing={settings.stretchStanding} onStretch={onStretch} />
 
         {/* Meldingen, compact */}
         {(fatigue.suggest || showReport || needsBackup) && (

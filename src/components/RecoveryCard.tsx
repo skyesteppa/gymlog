@@ -9,7 +9,7 @@ import { Card, cx } from './ui'
 const DOT: Record<RecState, string> = { fris: 'bg-good', bijna: 'bg-warn', herstelt: 'bg-bad' }
 
 /** Startscherm: welke spieren zijn fris, welke herstellen nog, plus stretchen voor thuis. */
-export function RecoveryCard({ sessions, onStretch }: { sessions: Session[]; onStretch: (r: Routine) => void }) {
+export function RecoveryCard({ sessions, standing, onStretch }: { sessions: Session[]; standing: boolean; onStretch: (r: Routine) => void }) {
   const [open, setOpen] = useState(false)
   const rec = recovery(sessions)
   const tired = rec.filter((r) => r.state !== 'fris')
@@ -43,7 +43,7 @@ export function RecoveryCard({ sessions, onStretch }: { sessions: Session[]; onS
             <button
               key={p.key}
               type="button"
-              onClick={() => onStretch(presetRoutine(p.key))}
+              onClick={() => onStretch(presetRoutine(p.key, standing))}
               className="min-h-11 rounded-xl bg-card2 px-2 text-sm leading-tight font-bold active:bg-line"
             >
               {p.key === 'benen' ? 'Benen' : p.key === 'boven' ? 'Bovenlijf' : 'Alles'}

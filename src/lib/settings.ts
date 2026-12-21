@@ -55,6 +55,8 @@ export interface Settings {
   restPush: boolean
   /** Dagen waarop je een stretchroutine afwerkte (YYYY-MM-DD, laatste 60) */
   stretchLog: string[]
+  /** Stretchroutines alleen met staande oefeningen (geen mat nodig) */
+  stretchStanding: boolean
 }
 
 export type Goal = 'opbouwen' | 'behouden' | 'afvallen'
@@ -92,6 +94,7 @@ export const DEFAULT_SETTINGS: Settings = {
   askFeedback: true,
   restPush: false,
   stretchLog: [],
+  stretchStanding: false,
 }
 
 export async function loadSettings(): Promise<Settings> {
