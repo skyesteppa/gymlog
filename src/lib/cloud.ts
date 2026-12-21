@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { SUPABASE_KEY, SUPABASE_URL } from '../cloud-config'
 import { EXERCISES, exerciseName, modeOf } from '../data/exercises'
 import { BADGES, earnedBadges } from './achievements'
+import type { SharedProgram } from './shareProgram'
 import { WORKOUT_BY_ID, WORKOUT_META, WORKOUTS, type WorkoutId } from '../data/program'
 import { db, type Session } from '../db'
 import { fmtNum } from './format'
@@ -104,6 +105,14 @@ export interface Comment {
   activity_id: number
   user_id: string
   body: string
+  created_at: string
+}
+export interface SharedProgramRow {
+  id: number
+  user_id: string
+  name: string
+  note: string | null
+  data: SharedProgram
   created_at: string
 }
 export interface Joker {
@@ -226,6 +235,8 @@ export interface GroupData {
   jokers: Joker[]
   /** Foto-pad → tijdelijke link om te tonen */
   photoUrls: Record<string, string>
+  /** Gedeelde schema's in deze groep, nieuwste eerst */
+  programs: SharedProgramRow[]
 }
 
 /** Alles voor het groepsscherm. null = je bent (niet meer) lid van deze groep. */
@@ -260,9 +271,10 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
   for (const j of (pj.data ?? []) as { plan_id: number; user_id: string }[]) joins.set(j.plan_id, [...(joins.get(j.plan_id) ?? []), j.user_id])
   // Reacties, jokers en foto's (optioneel: bestaan pas na schema-v5.sql)
   const actIds = acts.slice(0, 150).map((x) => x.id)
-  const [cm, jk] = await Promise.all([
+  const [cm, jk, sp] = await Promise.all([
     actIds.length ? s.from('comments').select('id,activity_id,user_id,body,created_at').in('activity_id', actIds).order('created_at').limit(500) : Promise.resolve({ data: [], error: null }),
     s.from('streak_jokers').select('user_id,week').in('user_id', ids),
+    s.from('shared_programs').select('id,user_id,name,note,data,created_at').eq('group_id', groupId).order('created_at', { ascending: false }).limit(20),
   ])
   const photoPaths = acts.slice(0, 60).map((x) => x.payload.photo).filter((x): x is string => !!x)
   const photoUrls: Record<string, string> = {}
@@ -284,6 +296,7 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
     comments: cm.error ? [] : ((cm.data ?? []) as Comment[]),
     jokers: jk.error ? [] : ((jk.data ?? []) as Joker[]),
     photoUrls,
+    programs: sp.error ? [] : ((sp.data ?? []) as SharedProgramRow[]),
   }
   saveGhostCache(result)
   return result
@@ -634,4 +647,19 @@ export function readGhostCache(): GhostCache | null {
   } catch {
     return null
   }
+}
+
+// ---------- Schema's delen ----------
+
+export async function shareProgramToGroup(groupId: string, name: string, note: string, data: SharedProgram): Promise<void> {
+  const uid = await ensureUser()
+  const { error } = await sb()
+    .from('shared_programs')
+    .insert({ group_id: groupId, user_id: uid, name: name.trim().slice(0, 60) || 'Mijn schema', note: note.trim().slice(0, 300) || null, data })
+  if (error) throw new Error(/relation|does not exist|schema cache/i.test(error.message) ? 'Schema\'s delen staat nog niet aan in de database (schema-v6.sql).' : nice(error).message)
+}
+
+export async function deleteSharedProgram(id: number): Promise<void> {
+  const { error } = await sb().from('shared_programs').delete().eq('id', id)
+  if (error) throw nice(error)
 }

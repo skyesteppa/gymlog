@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { alternativesFor, EXERCISES, GEAR_SHORT, EXERCISE_LIST, exerciseImage, exerciseName, MUSCLE_LABEL, MUSCLE_ORDER, patternOf } from '../data/exercises'
 import { suggestedSwaps, type Slot } from '../data/program'
-import { Sheet } from './ui'
+import { cx, Sheet } from './ui'
 import { CustomExerciseSheet } from './CustomExerciseSheet'
 import type { Settings } from '../lib/settings'
 
@@ -12,6 +12,7 @@ export function SwapSheet({
   current,
   pains = [],
   settings,
+  mode = 'workout',
   onPick,
   onClose,
 }: {
@@ -20,12 +21,15 @@ export function SwapSheet({
   /** Gevoelige plekken van vandaag (check-in) of uit je profiel */
   pains?: string[]
   settings: Settings
-  onPick: (id: string) => void
+  /** workout = tijdens een training (keuze: alleen vandaag of ook in je schema); program = in de schema-editor */
+  mode?: 'workout' | 'program'
+  onPick: (id: string, permanent: boolean) => void
   onClose: () => void
 }) {
   const [q, setQ] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [making, setMaking] = useState(false)
+  const [permanent, setPermanent] = useState(false)
   if (!slot) return null
   const fromSchema = suggestedSwaps(slot, current)
   const alts = alternativesFor(current, pains).filter((a) => !fromSchema.includes(a.id))
@@ -35,9 +39,10 @@ export function SwapSheet({
   const cur = EXERCISES[current]
 
   const pick = (id: string) => {
-    onPick(id)
+    onPick(id, mode === 'program' || permanent)
     setQ('')
     setShowAll(false)
+    setPermanent(false)
   }
 
   const Card = ({ id, hint, friendlier }: { id: string; hint: string; friendlier?: string[] }) => {
@@ -61,16 +66,35 @@ export function SwapSheet({
   }
 
   return (
-    <Sheet open title="Wissel oefening" onClose={onClose}>
+    <Sheet open title={mode === 'program' ? 'Vervang in je schema' : 'Wissel oefening'} onClose={onClose}>
       <p className="mb-3 text-mute">
         Nu: <span className="font-semibold text-ink">{exerciseName(current)}</span>
-        {cur && <> · {MUSCLE_LABEL[cur.primary[0]].toLowerCase()}</>}. De wissel geldt alleen voor deze training.
+        {cur && <> · {MUSCLE_LABEL[cur.primary[0]].toLowerCase()}</>}
+        {mode === 'program' ? '. Je historiek blijft bewaard.' : ''}
       </p>
+      {mode === 'workout' && (
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-card2 p-1">
+          {[
+            { v: false, label: 'Alleen vandaag' },
+            { v: true, label: 'Ook in mijn schema' },
+          ].map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              onClick={() => setPermanent(o.v)}
+              className={cx('min-h-11 rounded-xl text-sm font-bold', permanent === o.v ? 'bg-card text-ink shadow-card' : 'text-mute')}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {mode === 'workout' && permanent && <p className="-mt-2 mb-3 px-1 text-sm font-semibold text-acc">Je kiest voortaan deze oefening in plaats van {exerciseName(current)}, in al je trainingen.</p>}
       {!query && (
         <>
           {fromSchema.length > 0 && (
             <>
-              <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">Uit je schema</h3>
+              <h3 className="mb-2 text-sm font-bold tracking-wider text-mute uppercase">{mode === 'program' ? 'Jouw alternatieven' : 'Uit je schema'}</h3>
               <div className="mb-4 flex flex-col gap-2">
                 {fromSchema.map((id) => (
                   <Card key={id} id={id} hint={id === slot.ex ? 'zoals gepland' : id === slot.exB ? 'variant B' : 'jouw alternatief'} />

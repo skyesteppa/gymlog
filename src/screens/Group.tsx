@@ -1,10 +1,11 @@
-import { Flame, Hand, RefreshCw, Share2, Swords, Trophy, Users, Zap } from 'lucide-react'
+import { ClipboardList, Flame, Hand, RefreshCw, Share2, Swords, Trophy, Users, Zap } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Avatar } from '../components/Avatar'
 import { GroupAdmin } from '../components/GroupAdmin'
 import { GroupBoard, PlanCard } from '../components/GroupBoard'
 import { GroupFeed } from '../components/GroupFeed'
 import { MemberProfile } from '../components/MemberProfile'
+import { SharedProgramCard, ShareProgramSheet } from '../components/SharedPrograms'
 import { PushToggle } from '../components/PushToggle'
 import { Btn, Card, cx, HeroHeader, SectionTitle, Segmented, Stepper, Toggle } from '../components/ui'
 import { WORKOUT_BY_ID } from '../data/program'
@@ -52,6 +53,7 @@ const AVATARS = ['💪', '🔥', '🦍', '🐻', '🦁', '⚡', '🚀', '🏋️
 
 export function Group({ settings, onOpenSession }: { settings: Settings; onOpenSession: (id: number) => void }) {
   const [profileId, setProfileId] = useState<string | null>(null)
+  const [sharing, setSharing] = useState(false)
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined)
   const [data, setData] = useState<GroupData | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -214,6 +216,18 @@ export function Group({ settings, onOpenSession }: { settings: Settings; onOpenS
             data={data}
             isAdmin={isAdmin}
             busy={busy}
+            top={
+              <button
+                type="button"
+                onClick={() => setSharing(true)}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-info/40 font-bold text-info active:bg-info/5"
+              >
+                <ClipboardList size={18} /> Deel je schema met de groep
+              </button>
+            }
+            renderProgram={(row) => (
+              <SharedProgramCard row={row} data={data} settings={settings} isAdmin={isAdmin} onChanged={() => void refresh()} onProfile={setProfileId} />
+            )}
             h={{
               onReact: (id, emoji, on) => void run(async () => { await toggleReaction(id, emoji, on); await refresh() }),
               onComment: async (id, text) => {
@@ -322,6 +336,16 @@ export function Group({ settings, onOpenSession }: { settings: Settings; onOpenS
         {error && <div className="mt-4 rounded-2xl bg-bad/12 p-3 font-semibold text-bad">{error}</div>}
         {body}
       </div>
+      {sharing && data && (
+        <ShareProgramSheet
+          settings={settings}
+          myName={data.members.find((m) => m.id === data.me)?.name}
+          onClose={() => {
+            setSharing(false)
+            void refresh()
+          }}
+        />
+      )}
       {data && profileId && <MemberProfile data={data} uid={profileId} onClose={() => setProfileId(null)} onPoke={(to, kind, name) => void poke(to, kind, name)} />}
     </div>
   )

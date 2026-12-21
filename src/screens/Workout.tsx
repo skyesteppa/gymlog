@@ -23,6 +23,7 @@ import { incrementFor, setSetting, type Settings } from '../lib/settings'
 import { applyFeel, trainedMuscles, type Feel } from '../lib/feedback'
 import { calibrate } from '../lib/estimate'
 import { ghostsFor } from '../lib/ghost'
+import { plannedFor, saveReplace, swapHabits } from '../lib/programEdit'
 import { unlockAudio } from '../lib/sound'
 import { startTimer, stopTimer } from '../lib/timer'
 import { showToast } from '../lib/toast'
@@ -673,10 +674,16 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         pains={[...(session.checkin?.pain ?? []), ...(settings.joints ?? [])]}
         settings={settings}
         onClose={() => setSwapFor(null)}
-        onPick={(exId) => {
+        onPick={(exId, permanent) => {
           const ei = swapFor!
+          const entry = session.entries[ei]
+          const from = plannedFor(session, entry.slotId) ?? entry.exerciseId
           setSwapFor(null)
           swapEntry(ei, exId)
+          if (permanent && from !== exId)
+            void saveReplace(settings, from, exId).then((n) =>
+              showToast(n ? `Je schema gebruikt voortaan ${exerciseName(exId)}` : 'Deze oefening staat niet in je schema', n ? 'good' : 'info', 3500),
+            )
         }}
       />
 
@@ -810,6 +817,31 @@ function relDayShort(iso: string): string {
   return d <= 0 ? 'vandaag' : d === 1 ? 'gisteren' : `${d} d geleden`
 }
 
+/** Na de training: wisselde je weer dezelfde oefening? Voorstel om je schema aan te passen. */
+function SwapHabitCard({ session, others, settings }: { session: Session; others: Session[]; settings: Settings }) {
+  const [handled, setHandled] = useState<string[]>([])
+  const habits = swapHabits(session, others, settings).filter((h) => !handled.includes(h.from))
+  if (!habits.length) return null
+  return (
+    <div className="mb-3 flex flex-col gap-2">
+      {habits.map((h) => (
+        <div key={h.from} className="rounded-2xl border-2 border-acc/30 bg-acc/5 p-3">
+          <div className="font-black">Liever {exerciseName(h.to)}?</div>
+          <p className="text-sm text-mute">
+            Je koos al {h.times}× {exerciseName(h.to)} in plaats van {exerciseName(h.from)}. Wil je dat voortaan in je schema?
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Btn variant="primary" onClick={() => void saveReplace(settings, h.from, h.to).then(() => { setHandled((x) => [...x, h.from]); showToast('Schema aangepast 👍') })}>
+              Ja, aanpassen
+            </Btn>
+            <Btn onClick={() => setHandled((x) => [...x, h.from])}>Nee, dank je</Btn>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Na de training: gym-selfie delen met je groep. */
 function SelfieButton({ session }: { session: Session }) {
   const input = useRef<HTMLInputElement>(null)
@@ -870,6 +902,7 @@ function Summary({ session, others, prs, settings, bw }: { session: Session; oth
           <div className="text-mute">{fmtDay(session.date)}</div>
         </div>
       </div>
+      <SwapHabitCard session={session} others={others} settings={settings} />
       {cloudReady && settings.groupId && settings.shareWorkouts && <SelfieButton session={session} />}
       {settings.askFeedback && !session.deload && <MuscleFeedback session={session} settings={settings} />}
       <div className="mb-3 grid grid-cols-3 gap-2">

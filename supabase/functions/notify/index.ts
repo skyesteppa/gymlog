@@ -137,6 +137,12 @@ Deno.serve(async (req) => {
       const { data: mates } = await db.from('group_members').select('user_id').eq('group_id', p.group_id)
       to = (mates ?? []).map((x) => x.user_id as string).filter((u) => u !== p.user_id)
       msg = { title: `${await nameOf(p.user_id)} gaat trainen 📅`, body: `${p.what} · ${TIME.format(new Date(p.at))}. Ga je mee?`, tag: `plan-${p.id}` }
+    } else if (table === 'shared_programs') {
+      const { data: sp } = await db.from('shared_programs').select('id,group_id,user_id,name').eq('id', rec.id).maybeSingle()
+      if (!sp) return ok()
+      const { data: mates } = await db.from('group_members').select('user_id').eq('group_id', sp.group_id)
+      to = (mates ?? []).map((x) => x.user_id as string).filter((u) => u !== sp.user_id)
+      msg = { title: `${await nameOf(sp.user_id)} deelde een schema 📋`, body: `"${String(sp.name).slice(0, 60)}" · Bekijk het in je groep en neem het over als je wil.`, tag: `prog-${sp.id}` }
     } else if (table === 'comments') {
       const { data: c } = await db.from('comments').select('id,activity_id,user_id,body').eq('id', rec.id).maybeSingle()
       if (!c) return ok()

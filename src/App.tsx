@@ -138,7 +138,7 @@ export default function App() {
   } else if (route.name === 'wizard') {
     content = <PlanWizard settings={settings} onBack={toTabs} onDone={toTabs} />
   } else if (route.name === 'program') {
-    content = <ProgramEditor settings={settings} onBack={toTabs} />
+    content = <ProgramEditor settings={settings} onBack={toTabs} onNewPlan={() => setRoute({ name: 'wizard' })} />
   } else if (tab === 'home') {
     content = (
       <Home

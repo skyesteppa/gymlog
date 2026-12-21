@@ -1,7 +1,7 @@
 // Feed van de groep: trainingen met foto, emoji, reacties en badges. Bovenaan de recordmuur.
 import { Camera, Copy, MessageCircle, Send, Trash2, Trophy } from 'lucide-react'
-import { useRef, useState } from 'react'
-import type { Activity, GroupData, Profile } from '../lib/cloud'
+import { useRef, useState, type ReactNode } from 'react'
+import type { Activity, GroupData, Profile, SharedProgramRow } from '../lib/cloud'
 import { workoutLabel } from '../lib/cloud'
 import { addDays, fmtDay, todayISO, toISO } from '../lib/dates'
 import { Avatar } from './Avatar'
@@ -28,15 +28,34 @@ export interface FeedHandlers {
   onProfile: (id: string) => void
 }
 
-export function GroupFeed({ data, isAdmin, busy, h }: { data: GroupData; isAdmin: boolean; busy: boolean; h: FeedHandlers }) {
+export function GroupFeed({
+  data,
+  isAdmin,
+  busy,
+  h,
+  top,
+  renderProgram,
+}: {
+  data: GroupData
+  isAdmin: boolean
+  busy: boolean
+  h: FeedHandlers
+  /** Bovenaan de feed (bv. knop om je schema te delen) */
+  top?: ReactNode
+  renderProgram?: (row: SharedProgramRow) => ReactNode
+}) {
   const byId = new Map(data.members.map((m) => [m.id, m]))
+  // Trainingen en gedeelde schema's samen, nieuwste eerst
+  const items = [
+    ...data.activities.slice(0, 80).map((a) => ({ at: a.created_at, node: <FeedItem key={`a${a.id}`} a={a} who={byId.get(a.user_id)} data={data} isAdmin={isAdmin} busy={busy} h={h} /> })),
+    ...(renderProgram ? data.programs.map((p) => ({ at: p.created_at, node: <div key={`p${p.id}`}>{renderProgram(p)}</div> })) : []),
+  ].sort((a, b) => b.at.localeCompare(a.at))
   return (
     <div className="mt-4 flex flex-col gap-3">
+      {top}
       <RecordWall data={data} onProfile={h.onProfile} />
-      {!data.activities.length && <p className="mt-6 text-center text-mute">Nog geen trainingen gedeeld. Rond een training af en ze verschijnt hier.</p>}
-      {data.activities.slice(0, 80).map((a) => (
-        <FeedItem key={a.id} a={a} who={byId.get(a.user_id)} data={data} isAdmin={isAdmin} busy={busy} h={h} />
-      ))}
+      {!items.length && <p className="mt-6 text-center text-mute">Nog geen trainingen gedeeld. Rond een training af en ze verschijnt hier.</p>}
+      {items.map((x) => x.node)}
     </div>
   )
 }
