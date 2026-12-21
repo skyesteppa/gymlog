@@ -663,3 +663,11 @@ export async function deleteSharedProgram(id: number): Promise<void> {
   const { error } = await sb().from('shared_programs').delete().eq('id', id)
   if (error) throw nice(error)
 }
+
+/** De groep waar je (nog) lid van bent, of null. Bij meerdere: de oudste lidmaatschap. */
+export async function myGroupId(): Promise<string | null> {
+  const uid = await ensureUser()
+  const { data, error } = await sb().from('group_members').select('group_id,joined_at').eq('user_id', uid).order('joined_at').limit(1)
+  if (error) throw nice(error)
+  return (data?.[0]?.group_id as string | undefined) ?? null
+}

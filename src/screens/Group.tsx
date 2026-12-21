@@ -23,6 +23,7 @@ import {
   transferAdmin,
   unbanMember,
   watchMessages,
+  myGroupId,
   flushOutbox,
   getMyProfile,
   joinGroup,
@@ -67,13 +68,19 @@ export function Group({ settings, onOpenSession }: { settings: Settings; onOpenS
       await flushOutbox()
       const p = await getMyProfile()
       setProfile(p)
+      // Geen groep (meer) op dit toestel, maar wel lid van een groep? Dan daarheen (bv. na samenvoegen).
+      const fallback = async () => {
+        const other = p ? await myGroupId() : null
+        await setSetting('groupId', other)
+        if (!other) setData(null)
+        else showToast('Je groep is bijgewerkt', 'info')
+      }
       if (p && settings.groupId) {
         const d = await loadGroup(settings.groupId)
-        if (!d) {
-          await setSetting('groupId', null)
-          setData(null)
-        } else setData(d)
-      } else setData(null)
+        if (!d) await fallback()
+        else setData(d)
+      } else if (p) await fallback()
+      else setData(null)
     } catch (e) {
       setError((e as Error).message)
       setProfile((cur) => (cur === undefined ? null : cur))
