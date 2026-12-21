@@ -72,3 +72,28 @@ export function beep() {
     }
   })
 }
+
+/** Eén zacht toontje (einde van een stretch). */
+export function chime(high = false) {
+  if (!ctx) return
+  mixWithMusic()
+  const c = ctx
+  void c.resume().then(() => {
+    try {
+      const t = c.currentTime + 0.03
+      const osc = c.createOscillator()
+      const gain = c.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = high ? 1046 : 784
+      gain.gain.setValueAtTime(0.0001, t)
+      gain.gain.exponentialRampToValueAtTime(0.4, t + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45)
+      osc.connect(gain).connect(c.destination)
+      osc.start(t)
+      osc.stop(t + 0.5)
+      window.setTimeout(() => void c.suspend(), 900)
+    } catch {
+      /* negeren */
+    }
+  })
+}

@@ -122,7 +122,7 @@ function FeedItem({ a, who, data, isAdmin, busy, h }: { a: Activity; who?: Profi
                 key={e}
                 type="button"
                 onClick={() => h.onReact(a.id, e, !mineR)}
-                className={cx('flex h-11 min-w-14 items-center justify-center gap-1 rounded-2xl px-3 text-lg font-bold active:scale-95', mineR ? 'bg-brand text-white' : 'bg-card2')}
+                className={cx('flex h-11 min-w-14 items-center justify-center gap-1 rounded-2xl px-3 text-lg font-bold active:scale-95', mineR ? 'bg-acc text-acc-ink' : 'bg-card2')}
               >
                 {e} {list.length > 0 && <span className="text-base">{list.length}</span>}
               </button>
@@ -194,9 +194,9 @@ function FeedItem({ a, who, data, isAdmin, busy, h }: { a: Activity; who?: Profi
         {open && (
           <div className="mt-2">
             {!mine && (
-              <div className="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1">
+              <div className="-mx-1 mb-2 flex gap-2 no-scrollbar overflow-x-auto px-1">
                 {QUICK.map((q) => (
-                  <button key={q} type="button" disabled={busy} onClick={() => void send(q)} className="h-9 shrink-0 rounded-full bg-card2 px-3 text-sm font-semibold active:bg-line">
+                  <button key={q} type="button" disabled={busy} onClick={() => void send(q)} className="h-11 shrink-0 rounded-full bg-card2 px-3 text-sm font-semibold active:bg-line">
                     {q}
                   </button>
                 ))}

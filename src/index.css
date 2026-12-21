@@ -77,10 +77,10 @@
 
 /* Merk-verloop: oranje → roze → paars (witte tekst blijft goed leesbaar) */
 .bg-brand {
-  background-image: linear-gradient(135deg, #ea580c 0%, #e11d48 55%, #9333ea 100%);
+  background-image: linear-gradient(135deg, #c2410c 0%, #e11d48 55%, #9333ea 100%);
 }
 .text-brand {
-  background-image: linear-gradient(135deg, #ea580c, #e11d48 55%, #9333ea);
+  background-image: linear-gradient(135deg, #c2410c, #e11d48 55%, #9333ea);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -177,6 +177,14 @@
   }
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Rijen die horizontaal scrollen zonder zichtbare balk */
+.no-scrollbar {
+  scrollbar-width: none;
+}
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

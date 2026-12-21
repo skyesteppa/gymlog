@@ -1,3 +1,4 @@
+import { Moon, Pencil, Smartphone, Sparkles, Sun } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Btn, Card, cx, HeroHeader, SectionTitle, Segmented, Sheet, Stepper, Toggle } from '../components/ui'
 import { applyTheme } from '../lib/theme'
@@ -94,16 +95,18 @@ export function More({
           void setSetting('theme', v)
         }}
         options={[
-          { value: 'licht', label: '☀️ Licht' },
-          { value: 'donker', label: '🌙 Donker' },
-          { value: 'auto', label: '📱 Auto' },
+          { value: 'licht', label: <><Sun size={17} /> Licht</> },
+          { value: 'donker', label: <><Moon size={17} /> Donker</> },
+          { value: 'auto', label: <><Smartphone size={17} /> Auto</> },
         ]}
       />
       <p className="mt-1 px-1 text-sm text-mute">Auto volgt de instelling van je iPhone.</p>
 
       <SectionTitle>Schema</SectionTitle>
       <button type="button" onClick={onNewPlan} className="shadow-card mb-2 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
-        <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">✨</span>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-acc/12 text-acc">
+          <Sparkles size={24} />
+        </span>
         <span className="flex-1">
           <span className="block text-lg font-black">Nieuw schema op maat</span>
           <span className="block text-sm text-mute">
@@ -115,7 +118,9 @@ export function More({
         <span className="text-2xl text-mute">›</span>
       </button>
       <button type="button" onClick={onEditProgram} className="shadow-card flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2">
-        <span className="bg-brand flex h-12 w-12 items-center justify-center rounded-2xl text-2xl">✏️</span>
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-acc/12 text-acc">
+          <Pencil size={22} />
+        </span>
         <span className="flex-1">
           <span className="block text-lg font-black">Schema aanpassen</span>
           <span className="block text-sm text-mute">
@@ -173,7 +178,7 @@ export function More({
             <button
               key={w}
               type="button"
-              className={cx('h-12 rounded-xl text-lg font-bold', w === info.week ? 'bg-brand text-white' : 'bg-card2 text-ink')}
+              className={cx('h-12 rounded-xl text-lg font-bold', w === info.week ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink')}
               onClick={() => {
                 if (w !== info.week && window.confirm(`Huidige week op ${w} zetten?`)) void setSetting('cycleAnchor', anchorForWeek(w))
               }}

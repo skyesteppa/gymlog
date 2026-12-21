@@ -84,7 +84,7 @@ function Choice<T extends string | number>({ options, value, onPick }: { options
           onClick={() => onPick(o.value)}
           className={cx(
             'flex min-h-16 w-full flex-col justify-center rounded-2xl px-4 py-3 text-left transition-colors',
-            o.value === value ? 'bg-brand shadow-glow text-white' : 'shadow-card bg-card text-ink active:bg-card2',
+            o.value === value ? 'bg-acc text-acc-ink' : 'shadow-card bg-card text-ink active:bg-card2',
           )}
         >
           <span className="text-lg font-black">{o.label}</span>
@@ -143,7 +143,7 @@ export function PlanPreview({ plan }: { plan: Workout[] }) {
             <div key={m} className="flex items-center gap-2 text-sm">
               <span className="w-24 shrink-0 font-semibold">{MUSCLE_LABEL[m]}</span>
               <span className="h-3 flex-1 overflow-hidden rounded-full bg-card2">
-                <span className="bg-brand block h-full rounded-full" style={{ width: `${(Math.min(sets[m], max) / max) * 100}%` }} />
+                <span className="bg-acc block h-full rounded-full" style={{ width: `${(Math.min(sets[m], max) / max) * 100}%` }} />
               </span>
               <span className="w-8 shrink-0 text-right font-bold tabular-nums">{Math.round(sets[m])}</span>
             </div>
@@ -222,7 +222,7 @@ export function PlanWizard({ settings, firstRun = false, onBack, onDone }: { set
                 key={j.value}
                 type="button"
                 onClick={() => set('joints', on ? p.joints.filter((x) => x !== j.value) : [...p.joints, j.value], false)}
-                className={cx('h-14 rounded-2xl text-lg font-bold', on ? 'bg-brand text-white' : 'shadow-card bg-card text-ink')}
+                className={cx('h-14 rounded-2xl text-lg font-bold', on ? 'bg-acc text-acc-ink' : 'shadow-card bg-card text-ink')}
               >
                 {on ? '✓ ' : ''}
                 {j.label}
@@ -291,7 +291,7 @@ export function PlanWizard({ settings, firstRun = false, onBack, onDone }: { set
       />
       {step < STEPS && (
         <div className="h-1.5 bg-card2">
-          <div className="bg-brand h-full transition-all" style={{ width: `${((step + 1) / STEPS) * 100}%` }} />
+          <div className="bg-acc h-full transition-all" style={{ width: `${((step + 1) / STEPS) * 100}%` }} />
         </div>
       )}
       <div className="p-5">{body}</div>

@@ -133,9 +133,9 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
                 key={n}
                 type="button"
                 onClick={() => onChange({ rir: set.rir === n ? null : n })}
-                className={cx('h-13 rounded-xl text-2xl font-bold', set.rir === n ? 'bg-brand text-white' : 'bg-card2 text-ink active:bg-line')}
+                className={cx('h-13 rounded-xl text-2xl font-bold', set.rir === n ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink active:bg-line')}
               >
-                {n === 4 ? '4+' : n === 0 ? '0 💀' : n}
+                {n === 4 ? '4+' : n}
               </button>
             ))}
           </div>

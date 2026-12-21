@@ -20,6 +20,8 @@ import { Home } from './screens/Home'
 import { More } from './screens/More'
 import { Onboarding } from './screens/Onboarding'
 import { PlanWizard } from './screens/PlanWizard'
+import { StretchScreen } from './screens/Stretch'
+import type { Routine } from './lib/stretch'
 import { ProgramEditor } from './screens/ProgramEditor'
 import { Report } from './screens/Report'
 import { WorkoutScreen } from './screens/Workout'
@@ -32,6 +34,7 @@ type Route =
   | { name: 'report'; monday: string }
   | { name: 'program' }
   | { name: 'wizard' }
+  | { name: 'stretch'; routine: Routine }
 
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'home', label: 'Training', icon: <Dumbbell size={24} strokeWidth={2.2} /> },
@@ -130,6 +133,8 @@ export default function App() {
     content = <ExerciseDetail refEx={route.ref} onBack={toTabs} />
   } else if (route.name === 'report') {
     content = <Report monday={route.monday} onBack={toTabs} />
+  } else if (route.name === 'stretch') {
+    content = <StretchScreen routine={route.routine} settings={settings} onBack={toTabs} />
   } else if (route.name === 'wizard') {
     content = <PlanWizard settings={settings} onBack={toTabs} onDone={toTabs} />
   } else if (route.name === 'program') {
@@ -138,6 +143,7 @@ export default function App() {
     content = (
       <Home
         settings={settings}
+        onStretch={(routine) => setRoute({ name: 'stretch', routine })}
         onOpen={openSession}
         onReport={openReport}
         onGoBackup={() => {

@@ -40,7 +40,7 @@ export function PlateSheet({ weight, defaultBar, onClose }: { weight: number | n
             key={b}
             type="button"
             onClick={() => setBar(b)}
-            className={cx('h-12 rounded-xl text-lg font-bold', b === bar ? 'bg-brand text-white' : 'bg-card2 text-ink')}
+            className={cx('h-12 rounded-xl text-lg font-bold', b === bar ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink')}
           >
             {b === 0 ? 'geen' : `${b} kg`}
           </button>

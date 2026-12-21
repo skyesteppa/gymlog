@@ -1,6 +1,6 @@
 // Een nieuwe training aanmaken, voorgevuld met wat je vorige keer deed.
 import { EXERCISES, modeOf } from '../data/exercises'
-import { activeSlots, SLOT_BY_ID, WORKOUT_BY_ID, type Slot, type WorkoutId } from '../data/program'
+import { activeSlots, registerExtraSlot, SLOT_BY_ID, WORKOUT_BY_ID, type Slot, type WorkoutId } from '../data/program'
 import { db, type Checkin, type Entry, type LoggedSet, type Pain, type Session, type Target } from '../db'
 import { cycleInfo, DELOAD_FACTOR, exerciseForWeek, targetFor } from './cycle'
 import { todayISO } from './dates'
@@ -19,6 +19,7 @@ export interface HistRecord {
 /** Alle afgewerkte trainingen, meest recente eerst. */
 export async function loadDoneSessions(): Promise<Session[]> {
   const all = await db.sessions.where('status').equals('done').toArray()
+  for (const s of all) for (const e of s.entries) if (e.slot) registerExtraSlot(e.slot)
   return all.sort((a, b) => b.startedAt - a.startedAt)
 }
 

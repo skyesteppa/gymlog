@@ -88,7 +88,7 @@ export function CustomExerciseSheet({
                   setMuscle(m)
                   setLike('')
                 }}
-                className={cx('h-10 rounded-xl px-3 text-sm font-bold', m === muscle ? 'bg-brand text-white' : 'bg-card2')}
+                className={cx('h-10 rounded-xl px-3 text-sm font-bold', m === muscle ? 'bg-acc text-acc-ink' : 'bg-card2')}
               >
                 {MUSCLE_LABEL[m]}
               </button>
@@ -103,7 +103,7 @@ export function CustomExerciseSheet({
                 key={q.value}
                 type="button"
                 onClick={() => setEquip(q.value)}
-                className={cx('h-10 rounded-xl px-3 text-sm font-bold', q.value === equip ? 'bg-brand text-white' : 'bg-card2')}
+                className={cx('h-10 rounded-xl px-3 text-sm font-bold', q.value === equip ? 'bg-acc text-acc-ink' : 'bg-card2')}
               >
                 {q.label}
               </button>

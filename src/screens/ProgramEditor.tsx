@@ -131,7 +131,7 @@ function SlotEditor({ slot, onSave, onDelete, onClose }: { slot: Slot; onSave: (
                 key={s ?? 'geen'}
                 type="button"
                 onClick={() => set({ ss: s, ...(s?.endsWith('1') ? { rest: [0, 0] as [number, number] } : {}) })}
-                className={cx('h-12 rounded-xl font-bold', d.ss === s ? 'bg-brand text-white' : 'bg-card2')}
+                className={cx('h-12 rounded-xl font-bold', d.ss === s ? 'bg-acc text-acc-ink' : 'bg-card2')}
               >
                 {s ?? 'geen'}
               </button>

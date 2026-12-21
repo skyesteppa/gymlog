@@ -149,7 +149,19 @@ export const WORKOUT_BY_ID: Record<WorkoutId, Workout> = new Proxy(byId, {
 let archiveRef: Workout[] | undefined = undefined
 /** Trainingen uit vorige schema's: blijven opzoekbaar voor je historiek */
 let ARCHIVE: Workout[] = []
-export const SLOT_BY_ID: Record<string, Slot> = {}
+const slotsById: Record<string, Slot> = {}
+/** Extra oefeningen die tijdens een training werden toegevoegd (horen bij die training, niet bij het schema) */
+const EXTRA_SLOTS: Record<string, Slot> = {}
+export const SLOT_BY_ID: Record<string, Slot> = new Proxy(slotsById, {
+  get(target, key: string) {
+    return target[key] ?? EXTRA_SLOTS[key]
+  },
+})
+
+/** Een slot van een losse, toegevoegde oefening opzoekbaar maken. */
+export function registerExtraSlot(s: Slot) {
+  EXTRA_SLOTS[s.id] = s
+}
 let currentRef: Workout[] | null | undefined = undefined
 
 function rebuild() {

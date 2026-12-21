@@ -10,10 +10,11 @@ import { PlateSheet } from '../components/PlateSheet'
 import { SetRow, fmtSet } from '../components/SetRow'
 import { SwapSheet } from '../components/SwapSheet'
 import { BackButton, Btn, cx, ScreenHeader, Sheet } from '../components/ui'
-import { EXERCISES, exerciseName, modeOf, MUSCLE_LABEL, STATION_LABEL, stressedBy, type Mode, type Muscle } from '../data/exercises'
-import { SLOT_BY_ID, WORKOUT_BY_ID, WORKOUT_META, suggestedSwaps, supersetPartner, type Slot } from '../data/program'
+import { EXERCISES, exerciseName, modeOf, MUSCLE_LABEL, PATTERN, STATION_LABEL, stressedBy, type Mode, type Muscle } from '../data/exercises'
+import { registerExtraSlot, SLOT_BY_ID, WORKOUT_BY_ID, WORKOUT_META, suggestedSwaps, supersetPartner, type Slot } from '../data/program'
+import { AddExerciseSheet, type AddChoice } from '../components/AddExerciseSheet'
 import { db, PAINS, type Entry, type LoggedSet, type Pain, type Session } from '../db'
-import { cycleInfo, exerciseForWeek, phaseOf } from '../lib/cycle'
+import { cycleInfo, exerciseForWeek, phaseOf, targetFor } from '../lib/cycle'
 import { fmtDay, todayISO } from '../lib/dates'
 import { floorTo, fmtNum, fmtRange, fmtRest } from '../lib/format'
 import { backoffWeight, warmupSets, workSets } from '../lib/progression'
@@ -123,6 +124,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
   const [view, setView] = useState<'focus' | 'lijst'>(() => (localStorage.getItem('gymlog.view') === 'lijst' ? 'lijst' : 'focus'))
   const [page, setPage] = useState(0)
   const [swapFor, setSwapFor] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
   const [infoFor, setInfoFor] = useState<string | null>(null)
   const [summary, setSummary] = useState(false)
   const [plates, setPlates] = useState<{ weight: number; bar: number } | null>(null)
@@ -384,6 +386,44 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     onExit()
   }
 
+  // Extra oefening toevoegen aan deze training (het schema zelf verandert niet)
+  const addExercise = (c: AddChoice) => {
+    const ex = EXERCISES[c.exerciseId]
+    const time = ex?.equip === 'time'
+    const big = ['h-press', 'v-press', 'h-pull', 'v-pull', 'squat', 'hinge', 'lunge', 'hip-ext'].includes(PATTERN[c.exerciseId] ?? '')
+    const slot: Slot = {
+      id: `x${Date.now().toString(36)}`,
+      ex: c.exerciseId,
+      sets: c.sets,
+      reps: c.reps,
+      rest: time ? [60, 60] : big ? [120, 150] : [90, 90],
+      ...(time ? { unit: 'sec' as const } : { rir: [1, 2] as [number, number] }),
+      note: 'Extra toegevoegd',
+    }
+    registerExtraSlot(slot)
+    const newGroup = groups.length
+    update((n) => {
+      const entry = buildEntry(slot, c.exerciseId, targetFor(slot, n.week), others, settings, n.deload)
+      entry.slot = slot
+      n.entries.push(entry)
+    })
+    setAdding(false)
+    setPage(newGroup)
+    const firstSet = ref.current!.entries[ref.current!.entries.length - 1].sets.findIndex((x) => !x.done)
+    setFocus({ e: ref.current!.entries.length - 1, s: Math.max(0, firstSet) })
+    showToast(`${exerciseName(c.exerciseId)} toegevoegd`, 'good')
+  }
+
+  // Een toegevoegde oefening weer weghalen (zolang er niets afgevinkt is)
+  const removeExtra = (ei: number) => {
+    if (!window.confirm(`${exerciseName(session.entries[ei].exerciseId)} uit deze training halen?`)) return
+    update((n) => {
+      n.entries.splice(ei, 1)
+    })
+    setFocus(null)
+    setPage((p) => Math.max(0, Math.min(p, groups.length - 1)))
+  }
+
   const goPage = (p: number) => {
     const np = Math.max(0, Math.min(lastPage, p))
     setPage(np)
@@ -423,6 +463,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         update={update}
         onCheck={onCheck}
         onSwap={() => setSwapFor(ei)}
+        onRemove={session.entries[ei].slot && !session.entries[ei].sets.some((x) => x.done) ? () => removeExtra(ei) : undefined}
         onSwapTo={(exId) => swapEntry(ei, exId)}
         onInfo={() => setInfoFor(session.entries[ei].exerciseId)}
         onPlates={(weight) => {
@@ -446,8 +487,19 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     )
   }
 
+  const addButton = isActive && (
+    <button
+      type="button"
+      onClick={() => setAdding(true)}
+      className="flex h-14 w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-acc/40 font-bold text-acc active:bg-acc/5"
+    >
+      <Plus size={20} /> Oefening toevoegen
+    </button>
+  )
+
   const finishBlock = (
     <>
+      {addButton}
       <div className="shadow-card rounded-3xl bg-card p-4">
         <label className="mb-2 flex items-center gap-2 text-sm font-bold tracking-wider text-mute uppercase" htmlFor="note">
           <NotebookPen size={16} /> Notities bij deze training
@@ -523,12 +575,22 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
           {view === 'focus' ? <List size={18} /> : <Square size={18} />}
           {view === 'focus' ? 'Lijst' : 'Focus'}
         </button>
+        {isActive && cloudReady && !duo?.partner && !session.duo && (
+          <button type="button" aria-label="Samen trainen" className="flex h-11 w-11 items-center justify-center rounded-xl bg-card2 text-info" onClick={() => setDuoOpen(true)}>
+            <Users size={19} />
+          </button>
+        )}
+        {isActive && (
+          <button type="button" aria-label="Oefening toevoegen" className="flex h-11 w-11 items-center justify-center rounded-xl bg-card2 text-acc" onClick={() => setAdding(true)}>
+            <Plus size={20} />
+          </button>
+        )}
       </div>
 
       {/* Samen trainen */}
-      {isActive && cloudReady && !duo?.partner && (
+      {isActive && cloudReady && !duo?.partner && session.duo && (
         <div className="mx-4 mt-3">
-          {session.duo ? (
+          {session.duo && (
             <div className="flex items-center justify-between rounded-2xl bg-info/10 px-3 py-2 text-sm font-bold text-info">
               <span className="flex items-center gap-2">
                 <Users size={16} /> Samen met {session.duo.partner}
@@ -537,10 +599,6 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
                 Live verbinden
               </button>
             </div>
-          ) : (
-            <button type="button" onClick={() => setDuoOpen(true)} className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-info/40 font-black text-info active:bg-info/5">
-              <Users size={18} /> Samen trainen
-            </button>
           )}
         </div>
       )}
@@ -584,7 +642,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
               type="button"
               aria-label="Afronden"
               onClick={() => goPage(lastPage)}
-              className={cx('h-2.5 w-6 rounded-full', page === lastPage ? 'bg-brand' : 'bg-line')}
+              className={cx('h-2.5 w-6 rounded-full', page === lastPage ? 'bg-acc' : 'bg-line')}
             />
           </div>
           <div className="mb-2 px-1 text-sm font-bold text-mute">{page < lastPage ? `Oefening ${page + 1} van ${groups.length}` : 'Afronden'}</div>
@@ -622,6 +680,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         }}
       />
 
+      {adding && <AddExerciseSheet session={session} settings={settings} onAdd={addExercise} onClose={() => setAdding(false)} />}
       <ExerciseInfo exerciseId={infoFor} settings={settings} onClose={() => setInfoFor(null)} />
       {plates && <PlateSheet weight={plates.weight} defaultBar={plates.bar} onClose={() => setPlates(null)} />}
       <Confetti burst={burst} />
@@ -733,7 +792,7 @@ function MuscleFeedback({ session, settings }: { session: Session; settings: Set
                   key={f.v}
                   type="button"
                   onClick={() => void pick(m, f.v)}
-                  className={cx('h-10 rounded-xl text-xs font-bold', feel[m] === f.v ? 'bg-brand text-white' : 'bg-card text-ink active:bg-line')}
+                  className={cx('h-10 rounded-xl text-xs font-bold', feel[m] === f.v ? 'bg-acc text-acc-ink' : 'bg-card text-ink active:bg-line')}
                 >
                   {f.label}
                 </button>
@@ -895,6 +954,7 @@ function ExerciseCard({
   update,
   onCheck,
   onSwap,
+  onRemove,
   onSwapTo,
   onInfo,
   onPlates,
@@ -912,6 +972,7 @@ function ExerciseCard({
   update: (fn: (s: Session) => void) => void
   onCheck: (ei: number, si: number) => void
   onSwap: () => void
+  onRemove?: () => void
   onSwapTo: (exId: string) => void
   onInfo: () => void
   onPlates: (weight: number) => void
@@ -1216,6 +1277,12 @@ function ExerciseCard({
           }
         >
           {entry.assist ? 'Nu: assisted → wissel naar verzwaard' : 'Nu: verzwaard → wissel naar assisted'}
+        </button>
+      )}
+
+      {onRemove && (
+        <button type="button" className="mt-2 w-full rounded-xl py-2 text-sm font-semibold text-mute active:bg-card2" onClick={onRemove}>
+          Deze extra oefening weghalen
         </button>
       )}
 

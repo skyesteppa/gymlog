@@ -53,6 +53,8 @@ export interface Settings {
   askFeedback: boolean
   /** Melding op je vergrendelscherm als je rust voorbij is */
   restPush: boolean
+  /** Dagen waarop je een stretchroutine afwerkte (YYYY-MM-DD, laatste 60) */
+  stretchLog: string[]
 }
 
 export type Goal = 'opbouwen' | 'behouden' | 'afvallen'
@@ -89,6 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   muscleAdj: null,
   askFeedback: true,
   restPush: false,
+  stretchLog: [],
 }
 
 export async function loadSettings(): Promise<Settings> {

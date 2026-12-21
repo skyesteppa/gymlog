@@ -404,7 +404,7 @@ function ThisWeek({
       {/* Groepsreeks */}
       <Card>
         <div className="flex items-center gap-3">
-          <span className={cx('flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl', streak.weeks > 0 ? 'bg-brand text-white' : 'bg-card2 text-mute')}>
+          <span className={cx('flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl', streak.weeks > 0 ? 'bg-acc text-acc-ink' : 'bg-card2 text-mute')}>
             <Flame size={22} strokeWidth={2.6} />
             <span className="text-lg leading-none font-black">{streak.weeks}</span>
           </span>
@@ -521,7 +521,7 @@ function ThisWeek({
               <Avatar p={byId.get(myQuest.b)} size={36} />
             </div>
             <div className="h-4 flex-1 overflow-hidden rounded-full bg-card2">
-              <div className="bg-brand h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.min(100, (myQuest.count / myQuest.goal) * 100)}%` }} />
+              <div className="bg-acc h-full rounded-full transition-[width] duration-700" style={{ width: `${Math.min(100, (myQuest.count / myQuest.goal) * 100)}%` }} />
             </div>
             <span className="font-black tabular-nums">
               {Math.min(myQuest.count, myQuest.goal)}/{myQuest.goal}
@@ -647,7 +647,7 @@ function ProfileForm({ busy, onSave }: { busy: boolean; onSave: (name: string, e
       <div className="mb-1 font-semibold">Kies je avatar</div>
       <div className="mb-4 grid grid-cols-5 gap-2">
         {AVATARS.map((a) => (
-          <button key={a} type="button" onClick={() => setEmoji(a)} className={cx('h-14 rounded-2xl text-3xl', a === emoji ? 'bg-brand' : 'bg-card2')}>
+          <button key={a} type="button" onClick={() => setEmoji(a)} className={cx('h-14 rounded-2xl text-3xl', a === emoji ? 'bg-acc' : 'bg-card2')}>
             {a}
           </button>
         ))}
@@ -728,7 +728,7 @@ function Challenge({ data, onGoal }: { data: GroupData; onGoal: (goal: number) =
               <Avatar p={m} size={32} />
               <span className="w-20 truncate font-semibold">{m.name}</span>
               <div className="h-3 flex-1 overflow-hidden rounded-full bg-card2">
-                <div className="bg-brand h-full rounded-full" style={{ width: `${total ? (n / total) * 100 : 0}%` }} />
+                <div className="bg-acc h-full rounded-full" style={{ width: `${total ? (n / total) * 100 : 0}%` }} />
               </div>
               <span className="w-6 text-right font-black">{n}</span>
             </div>

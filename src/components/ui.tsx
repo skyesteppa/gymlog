@@ -129,14 +129,14 @@ export function Stepper({
   )
 }
 
-export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ options, value, onChange }: { options: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="shadow-card flex rounded-2xl bg-card p-1">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
-          className={cx('min-h-11 flex-1 rounded-xl text-base font-bold transition-colors', o.value === value ? 'bg-brand text-white' : 'text-mute')}
+          className={cx('flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl text-base font-bold transition-colors', o.value === value ? 'bg-acc text-acc-ink' : 'text-mute')}
           onClick={() => onChange(o.value)}
         >
           {o.label}

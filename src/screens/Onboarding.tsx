@@ -46,7 +46,7 @@ export function Onboarding({ settings }: { settings: Settings }) {
             key={w}
             type="button"
             onClick={() => setWeek(w)}
-            className={cx('h-16 rounded-2xl text-2xl font-black', w === week ? 'bg-brand shadow-glow text-white' : 'shadow-card bg-card text-ink')}
+            className={cx('h-16 rounded-2xl text-2xl font-black', w === week ? 'bg-acc text-acc-ink' : 'shadow-card bg-card text-ink')}
           >
             {w}
           </button>

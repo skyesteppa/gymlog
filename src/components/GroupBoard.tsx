@@ -110,13 +110,13 @@ function NewPlanSheet({ onClose, onSave }: { onClose: () => void; onSave: (at: D
     <Sheet open title="Samen trainen" onClose={onClose}>
       <p className="mb-3 text-mute">Je groep krijgt een melding en kan laten weten of ze meegaan.</p>
       <div className="mb-1 text-sm font-bold text-mute uppercase">Wanneer</div>
-      <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1">
+      <div className="-mx-1 mb-3 flex gap-2 no-scrollbar overflow-x-auto px-1 pb-1">
         {days.map((d, i) => (
           <button
             key={i}
             type="button"
             onClick={() => setDay(i)}
-            className={cx('h-11 shrink-0 rounded-2xl px-4 font-bold', i === day ? 'bg-brand text-white' : 'bg-card2 text-ink')}
+            className={cx('h-11 shrink-0 rounded-2xl px-4 font-bold', i === day ? 'bg-acc text-acc-ink' : 'bg-card2 text-ink')}
           >
             {i === 0 ? 'Vandaag' : i === 1 ? 'Morgen' : new Intl.DateTimeFormat('nl-BE', { weekday: 'short', day: 'numeric' }).format(d)}
           </button>
@@ -135,7 +135,7 @@ function NewPlanSheet({ onClose, onSave }: { onClose: () => void; onSave: (at: D
             key={w.id}
             type="button"
             onClick={() => setWhat(w.name)}
-            className={cx('h-10 rounded-xl px-3 text-sm font-bold', what === w.name ? 'bg-brand text-white' : 'bg-card2')}
+            className={cx('h-10 rounded-xl px-3 text-sm font-bold', what === w.name ? 'bg-acc text-acc-ink' : 'bg-card2')}
           >
             {w.name}
           </button>
@@ -226,9 +226,9 @@ export function GroupBoard({
             <Send size={20} />
           </button>
         </div>
-        <div className="-mx-1 mt-2 flex gap-2 overflow-x-auto px-1">
+        <div className="-mx-1 mt-2 flex gap-2 no-scrollbar overflow-x-auto px-1">
           {QUICK.map((q) => (
-            <button key={q} type="button" disabled={busy} onClick={() => void send(q)} className="h-9 shrink-0 rounded-full bg-card2 px-3 text-sm font-semibold active:bg-line">
+            <button key={q} type="button" disabled={busy} onClick={() => void send(q)} className="h-11 shrink-0 rounded-full bg-card2 px-3 text-sm font-semibold active:bg-line">
               {q}
             </button>
           ))}

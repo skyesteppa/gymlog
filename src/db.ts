@@ -1,6 +1,6 @@
 // De lokale database op je iPhone (IndexedDB via Dexie). Niets gaat naar een server.
 import Dexie, { type EntityTable } from 'dexie'
-import type { WorkoutId } from './data/program'
+import { registerExtraSlot, type Slot, type WorkoutId } from './data/program'
 
 export interface Target {
   sets: number
@@ -40,6 +40,8 @@ export interface Entry {
   estimatedFrom?: string
   /** Sets bijgestuurd door je spierfeedback (+1, −1…) */
   volAdj?: number
+  /** Tijdens de training toegevoegd: de eigen instellingen van deze oefening */
+  slot?: Slot
 }
 
 export interface Session {
@@ -123,6 +125,12 @@ db.version(1).stores({
 // Versie 2: wachtrij voor de groep (bestaande gegevens blijven gewoon staan)
 db.version(2).stores({
   outbox: '++id, clientId',
+})
+
+// Toegevoegde oefeningen: hun instellingen opzoekbaar maken telkens een training gelezen wordt
+db.sessions.hook('reading', (s: Session) => {
+  for (const e of s.entries ?? []) if (e.slot) registerExtraSlot(e.slot)
+  return s
 })
 
 /** Vraag de browser om de gegevens niet automatisch op te ruimen. */

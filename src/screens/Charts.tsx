@@ -217,7 +217,7 @@ function MuscleVolume({ sessions }: { sessions: Session[] }) {
                 <div className="relative h-6 flex-1 overflow-hidden rounded-md bg-bg">
                   {/* richtzone 10–20 sets */}
                   <div className="absolute inset-y-0 bg-card2" style={{ left: `${(LOW / MAX) * 100}%`, width: `${((HIGH - LOW) / MAX) * 100}%` }} />
-                  <div className="absolute inset-y-1 left-0 rounded-r bg-brand" style={{ width: `${pct}%` }} />
+                  <div className="absolute inset-y-1 left-0 rounded-r bg-acc" style={{ width: `${pct}%` }} />
                 </div>
                 <span className="w-10 shrink-0 text-right font-bold">{fmtNum(v)}</span>
               </div>

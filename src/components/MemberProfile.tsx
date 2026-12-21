@@ -125,7 +125,7 @@ export function MemberProfile({
         {weeks.map((w, i) => (
           <div key={i} className="flex flex-1 flex-col gap-1">
             {w.map((d) => (
-              <div key={d} className={cx('aspect-square rounded-[4px]', days.has(d) ? 'bg-brand' : d > today ? 'bg-transparent' : 'bg-card2')} title={d} />
+              <div key={d} className={cx('aspect-square rounded-[4px]', days.has(d) ? 'bg-acc' : d > today ? 'bg-transparent' : 'bg-card2')} title={d} />
             ))}
           </div>
         ))}

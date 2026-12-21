@@ -3,6 +3,7 @@ import { BarChart3, ChevronRight, Flame, HardDriveDownload, Leaf, Play } from 'l
 import { useEffect, useState, type ReactNode } from 'react'
 import { CheckinSheet } from '../components/CheckinSheet'
 import { RecoveryCard } from '../components/RecoveryCard'
+import { dayAfterRoutine, routineMinutes, type Routine } from '../lib/stretch'
 import { Ring, WorkoutTile } from '../components/Icons'
 import { Btn, Card, cx, SectionTitle, Sheet } from '../components/ui'
 import { exerciseName } from '../data/exercises'
@@ -51,7 +52,7 @@ function ago(iso: string | undefined): string {
 function Notice({ icon, title, sub, onClick, tone }: { icon: ReactNode; title: string; sub: string; onClick: () => void; tone: 'brand' | 'warn' | 'info' }) {
   return (
     <button type="button" onClick={onClick} className="shadow-card flex w-full items-center gap-3 rounded-2xl bg-card p-3 text-left active:bg-card2">
-      <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tone === 'brand' ? 'bg-brand text-white' : tone === 'warn' ? 'bg-warn/15 text-warn' : 'bg-info/15 text-info')}>
+      <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tone === 'brand' ? 'bg-acc text-acc-ink' : tone === 'warn' ? 'bg-warn/15 text-warn' : 'bg-info/15 text-info')}>
         {icon}
       </span>
       <span className="min-w-0 flex-1">
@@ -68,11 +69,13 @@ export function Home({
   onOpen,
   onGoBackup,
   onReport,
+  onStretch,
 }: {
   settings: Settings
   onOpen: (id: number) => void
   onGoBackup: () => void
   onReport: (monday: string) => void
+  onStretch: (r: Routine) => void
 }) {
   const sessions = useLiveQuery(() => db.sessions.toArray(), []) ?? []
   const [checkinFor, setCheckinFor] = useState<WorkoutId | null>(null)
@@ -90,6 +93,7 @@ export function Home({
   const backupAge = settings.lastBackup ? (Date.now() - settings.lastBackup) / DAY : Infinity
   const needsBackup = done.length > 0 && backupAge > 7
 
+  const afterRoutine = dayAfterRoutine(done, settings.stretchLog ?? [])
   const rec = recommend(done, monday)
   const recW = WORKOUT_BY_ID[rec]
   const recLast = done.find((s) => s.workout === rec)?.date
@@ -211,7 +215,23 @@ export function Home({
           </Card>
         )}
 
-        <RecoveryCard sessions={done} />
+        {afterRoutine && (
+          <button
+            type="button"
+            onClick={() => onStretch(afterRoutine)}
+            className="shadow-card mt-3 flex w-full items-center gap-3 rounded-3xl bg-card p-4 text-left active:bg-card2"
+          >
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-info/15 text-3xl">🧘</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold tracking-wider text-mute uppercase">Herstel thuis</span>
+              <span className="block text-lg leading-tight font-black">{routineMinutes(afterRoutine.ids)} min stretchen</span>
+              <span className="block text-sm text-mute">Voor je {afterRoutine.focus} van gisteren</span>
+            </span>
+            <ChevronRight size={22} className="shrink-0 text-mute" />
+          </button>
+        )}
+
+        <RecoveryCard sessions={done} onStretch={onStretch} />
 
         {/* Meldingen, compact */}
         {(fatigue.suggest || showReport || needsBackup) && (
@@ -279,7 +299,7 @@ export function Home({
                     <span className="h-8 w-1.5 rounded-full" style={{ background: WORKOUT_META[s.workout].color }} />
                     <span className="w-16 font-black">{WORKOUT_BY_ID[s.workout].name}</span>
                     <span className="flex-1 text-mute">{fmtDay(s.date)}</span>
-                    <span className="text-sm text-mute">{sets} sets</span>
+                    <span className="text-sm text-mute">{sets} {sets === 1 ? 'set' : 'sets'}</span>
                   </button>
                 )
               })}
