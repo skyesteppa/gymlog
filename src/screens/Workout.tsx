@@ -265,7 +265,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
     let calMsg: string | null = null
 
     // Nieuwe oefening: na de eerste set het gewicht van de volgende sets bijstellen
-    if (set.kind === 'work' && modeOf(entry.exerciseId, entry.assist) === 'weight' && set.weight != null && set.reps) {
+    if (set.kind === 'work' && set.rir != null && modeOf(entry.exerciseId, entry.assist) === 'weight' && set.weight != null && set.reps) {
       const firstWork = entry.sets.filter((x) => x.kind === 'work' && x.done).length === 0
       if (firstWork && !historyFor(others, entry.exerciseId, entry.slotId).length) {
         const next = calibrate(set.weight, set.reps, set.rir, entry.target, incrementFor(settings, entry.exerciseId, entry.assist))
@@ -539,7 +539,7 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
         left={<BackButton onClick={onExit} />}
         right={
           isActive ? (
-            <Btn variant="white" onClick={finish}>
+            <Btn className="min-h-11 bg-white/20 px-3 text-sm font-bold text-white active:bg-white/30" onClick={finish}>
               Afronden
             </Btn>
           ) : (
@@ -552,17 +552,24 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
 
       {/* Voortgang + weergave */}
       <div className="mx-4 mt-3 flex items-center gap-3">
-        <div className="flex-1">
-          <div className="mb-1 flex justify-between text-sm font-bold text-mute">
-            <span>
-              {doneN}/{total} sets
-            </span>
-            <span>{pct === 100 ? 'Alles gedaan!' : `${pct}%`}</span>
+        {view === 'focus' ? (
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-base font-bold">{page < lastPage ? `Oefening ${page + 1} van ${groups.length}` : 'Afronden'}</div>
+            <div className="text-sm text-mute tabular-nums">{pct === 100 ? 'Alle sets gedaan!' : `${doneN} van ${total} sets`}</div>
           </div>
-          <div className="h-2.5 overflow-hidden rounded-full bg-card2">
-            <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: meta.color }} />
+        ) : (
+          <div className="flex-1">
+            <div className="mb-1 flex justify-between text-sm font-bold text-mute">
+              <span>
+                {doneN}/{total} sets
+              </span>
+              <span>{pct === 100 ? 'Alles gedaan!' : `${pct}%`}</span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-card2">
+              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: meta.color }} />
+            </div>
           </div>
-        </div>
+        )}
         <button
           type="button"
           aria-label={view === 'focus' ? 'Toon alle oefeningen' : 'Eén oefening per scherm'}
@@ -646,7 +653,6 @@ export function WorkoutScreen({ id, settings, onExit }: { id: number; settings: 
               className={cx('h-2.5 w-6 rounded-full', page === lastPage ? 'bg-acc' : 'bg-line')}
             />
           </div>
-          <div className="mb-2 px-1 text-sm font-bold text-mute">{page < lastPage ? `Oefening ${page + 1} van ${groups.length}` : 'Afronden'}</div>
 
           <div className="flex flex-col gap-3">{page < lastPage ? renderGroup(groups[page]) : finishBlock}</div>
 
@@ -1111,8 +1117,8 @@ function ExerciseCard({
           </div>
           <div className="text-sm text-mute">{goal}</div>
           {nm && (
-            <div className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-acc">
-              <Target size={14} className="shrink-0" />
+            <div className="mt-0.5 flex items-center gap-1 text-sm text-mute">
+              <Target size={14} className="shrink-0 text-acc" />
               <span className="truncate">
                 {nm.m.title}
                 {nm.gap ? ` · ${nm.gap}` : ''}
@@ -1166,11 +1172,11 @@ function ExerciseCard({
           </div>
           {isActive && !allWorkDone && (backoffText || advice) && (
             <div className="mt-1 flex items-center gap-2">
-              <span className={cx('flex-1 font-bold', advice?.kind === 'decrease' ? 'text-warn' : advice?.kind === 'increase' ? 'text-good' : 'text-info')}>
+              <span className={cx('flex-1 font-bold', advice?.kind === 'decrease' ? 'text-warn' : advice?.kind === 'increase' ? 'text-good' : 'text-ink')}>
                 {backoffText ? `Vandaag: ${backoffText}` : session.deload ? 'Deload: gewicht al lager ingevuld' : `Vandaag: ${advice!.text}`}
               </span>
               {!backoffText && !session.deload && advice?.weight != null && (advice.kind === 'increase' || advice.kind === 'decrease') && firstWork?.weight !== advice.weight && (
-                <button type="button" className="bg-brand h-9 shrink-0 rounded-lg px-3 text-sm font-bold text-white" onClick={applyAdvice}>
+                <button type="button" className="h-11 shrink-0 rounded-xl bg-acc px-3 text-sm font-bold text-acc-ink" onClick={applyAdvice}>
                   Toepassen
                 </button>
               )}
@@ -1219,7 +1225,7 @@ function ExerciseCard({
       </div>
 
       {/* Acties als iconen met korte label, zodat niets over twee regels loopt */}
-      <div className="mt-2 grid grid-cols-5 gap-2">
+      <div className="mt-2 flex gap-2">
         {[
           { icon: <ArrowLeftRight size={19} />, label: 'Wissel', onClick: onSwap, disabled: false },
           {
@@ -1281,13 +1287,15 @@ function ExerciseCard({
               setFocus({ e: ei, s: entry.sets.length })
             },
           },
-        ].map((a, i) => (
+        ]
+          // Alleen tonen wat nu kan: minder ruis tijdens het trainen
+          .filter((a) => !a.disabled)
+          .map((a, i) => (
           <button
             key={i}
             type="button"
-            disabled={a.disabled}
             onClick={a.onClick}
-            className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl bg-card2 text-xs font-bold text-ink active:bg-line disabled:opacity-35"
+            className="flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl bg-card2 text-xs font-bold text-ink active:bg-line"
           >
             {a.icon}
             {a.label}

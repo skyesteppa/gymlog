@@ -5,7 +5,7 @@ import { db, type Checkin, type Entry, type LoggedSet, type Pain, type Session, 
 import { cycleInfo, DELOAD_FACTOR, exerciseForWeek, targetFor } from './cycle'
 import { todayISO } from './dates'
 import { epley, floorTo, fmtNum } from './format'
-import { advise, type Advice, effectiveLoad, type HistoryItem, workSets } from './progression'
+import { advise, type Advice, backoffWeight, effectiveLoad, type HistoryItem, workSets } from './progression'
 import { incrementFor, type Settings } from './settings'
 import { estimateStart } from './estimate'
 import { applyAdj } from './feedback'
@@ -151,6 +151,17 @@ export async function createSession(workout: WorkoutId, settings: Settings, chec
   })
   // Je spierfeedback: sets bijsturen (niet in de deloadweek of op een lichte dag)
   if (!deload && !checkin?.light) entries = applyAdj(entries, settings.muscleAdj, info.cycle)
+  // Back-offs zonder eigen historiek: meteen lichter invullen dan de topset (niet hetzelfde startgewicht)
+  for (const e of entries) {
+    const slot = SLOT_BY_ID[e.slotId]
+    if (slot?.role !== 'backoff' || !slot.topSlot) continue
+    if (historyFor(sessions, e.exerciseId, e.slotId).some((h) => h.entry.slotId === e.slotId)) continue
+    const top = entries.find((x) => x.slotId === slot.topSlot && x.exerciseId === e.exerciseId)
+    const tw = top?.sets.find((x) => x.kind === 'work')?.weight
+    if (tw == null) continue
+    const w = backoffWeight(tw, settings.backoffPct, incrementFor(settings, e.exerciseId, e.assist))
+    for (const x of e.sets) if (x.kind === 'work') x.weight = w
+  }
   const session: Session = {
     checkin,
     workout,
@@ -192,10 +203,10 @@ export function adviceFor(
     if (w != null && (mode === 'weight' || mode === 'assist')) {
       const t = entry.target
       if (entry.estimatedFrom)
-        return { ...adv, text: `Eerste keer: ${fmtNum(w)} kg is geschat uit je ${exerciseName(entry.estimatedFrom).toLowerCase()}. Na je eerste set stelt de app het bij.` }
+        return { ...adv, text: `Eerste keer: ${fmtNum(w)} kg is geschat uit je ${exerciseName(entry.estimatedFrom).toLowerCase()}. Duid na je eerste set je RIR aan, dan stelt de app bij.` }
       return { ...adv, text: `Eerste keer: start met ${fmtNum(w)} kg${mode === 'assist' ? ' assistentie' : ''}, mik op ${t.repMin}–${t.repMax} reps` }
     }
-    if (mode === 'weight') return { ...adv, text: `Eerste keer: kies een gewicht dat licht aanvoelt voor ${entry.target.repMin}–${entry.target.repMax} reps. Na je eerste set stelt de app bij.` }
+    if (mode === 'weight') return { ...adv, text: `Eerste keer: kies een gewicht dat licht aanvoelt voor ${entry.target.repMin}–${entry.target.repMax} reps. Duid na je eerste set je RIR aan, dan stelt de app bij.` }
   }
   return adv
 }

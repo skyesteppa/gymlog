@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   Award,
   CalendarCheck,
@@ -100,9 +101,20 @@ export function BadgeGrid({ earned, limit }: { earned: Map<BadgeId, string>; lim
 
 /** Mijlpalen per oefening met een balk naar de volgende. */
 export function MilestoneList({ sessions, bw, assistStart }: { sessions: Session[]; bw: number; assistStart: number }) {
+  const [all, setAll] = useState(false)
+  // Eerst de mijlpalen waar je het dichtst bij bent (en die je al logde)
+  const order = MILESTONE_EXERCISES.map((ex) => {
+    const best = bestFor(sessions, ex)
+    const next = MILESTONES.filter((m) => m.ex === ex).find((m) => !isReached(m, best, bw))
+    const logged = best.maxWeight != null || best.minAssist != null
+    return { ex, score: (logged ? 1 : 0) + (next ? milestoneProgress(next, best, bw, assistStart) : -1) }
+  })
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.ex)
+  const shown = all ? order : order.slice(0, 3)
   return (
     <div className="flex flex-col gap-2">
-      {MILESTONE_EXERCISES.map((ex) => {
+      {shown.map((ex) => {
         const best = bestFor(sessions, ex)
         const list = MILESTONES.filter((m) => m.ex === ex)
         const done = list.filter((m) => isReached(m, best, bw))
@@ -146,6 +158,11 @@ export function MilestoneList({ sessions, bw, assistStart }: { sessions: Session
           </Card>
         )
       })}
+      {order.length > 3 && (
+        <button type="button" className="min-h-11 rounded-2xl bg-card2 text-sm font-bold text-acc active:bg-line" onClick={() => setAll(!all)}>
+          {all ? 'Minder tonen' : `Alle ${order.length} mijlpalen tonen`}
+        </button>
+      )}
     </div>
   )
 }

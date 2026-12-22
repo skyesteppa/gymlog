@@ -1,4 +1,4 @@
-import { Calculator } from 'lucide-react'
+import { Calculator, Check } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { Equip, Mode } from '../data/exercises'
 import type { LoggedSet, Target } from '../db'
@@ -48,26 +48,42 @@ export function SetRow({ set, label, title, position, mode, equip, inc, target, 
   const drop = set.kind === 'drop'
 
   if (!focused) {
+    // Klaar om in één tik af te vinken (zoals vorige keer of zoals ingevuld)?
+    const ready = !set.done && set.reps != null && (mode === 'reps' || mode === 'time' || set.weight != null)
     return (
-      <button
-        type="button"
-        onClick={onFocus}
-        className={cx('flex min-h-13 w-full items-center gap-3 rounded-xl px-3 text-left', set.done ? 'bg-good/10' : 'bg-card2/70')}
-      >
-        <span
-          className={cx(
-            set.done && 'animate-pop', 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold',
-            set.done ? 'bg-good text-white' : warm ? 'bg-warn/15 text-warn' : drop ? 'bg-bad/12 text-bad' : 'bg-card text-mute',
-          )}
-        >
-          {set.done ? '✓' : label}
-        </span>
-        <span className={cx('flex-1 text-lg font-semibold', set.done ? 'text-ink' : 'text-mute')}>{fmtSet(set, mode)}</span>
-        {isPR && <span className="rounded-md bg-warn/20 px-1.5 text-sm font-black text-warn">🏆 PR</span>}
-        {set.rir != null && <span className="text-sm font-semibold text-mute">RIR {set.rir}</span>}
-        {warm && <span className="text-xs font-bold text-warn">OPWARM</span>}
-        {drop && <span className="text-xs font-bold text-bad">DROPSET</span>}
-      </button>
+      <div className={cx('flex min-h-14 w-full items-center rounded-xl', set.done ? 'bg-good/10' : 'bg-card2/70')}>
+        <button type="button" onClick={onFocus} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 text-left" aria-label={`${label}: ${fmtSet(set, mode)}, aanpassen`}>
+          <span
+            className={cx(
+              set.done && 'animate-pop',
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold',
+              set.done ? 'bg-good text-white' : warm ? 'bg-warn/15 text-warn' : drop ? 'bg-bad/12 text-bad' : 'bg-card text-mute',
+            )}
+          >
+            {set.done ? '✓' : label}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className={cx('block text-lg leading-tight font-semibold tabular-nums', set.done ? 'text-ink' : 'text-ink/80')}>{fmtSet(set, mode)}</span>
+            {(prev || warm || drop || set.rir != null) && (
+              <span className="block truncate text-xs text-mute">
+                {warm ? 'opwarmen' : drop ? 'dropset' : prev ? `vorige keer ${fmtSet(prev, mode)}` : ''}
+                {set.rir != null ? `${warm || drop || prev ? ' · ' : ''}RIR ${set.rir}` : ''}
+              </span>
+            )}
+          </span>
+          {isPR && <span className="shrink-0 rounded-md bg-warn/20 px-1.5 text-sm font-black text-warn">🏆 PR</span>}
+        </button>
+        {ready && (
+          <button
+            type="button"
+            onClick={onCheck}
+            aria-label={`${label} afvinken: ${fmtSet(set, mode)}`}
+            className="mr-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 border-line bg-card text-mute active:scale-95 active:bg-good active:text-white"
+          >
+            <Check size={22} strokeWidth={3} />
+          </button>
+        )}
+      </div>
     )
   }
 
