@@ -28,7 +28,7 @@ describe('delen met de groep', () => {
     expect(p.muscles).toEqual({ borst: 1 })
     expect(p.ex?.[0][0]).toBe('bench')
     // Alleen bekende velden: geen gewicht, taille, notities of check-in
-    expect(Object.keys(p).sort()).toEqual(['badges', 'color', 'date', 'deload', 'ex', 'hour', 'kind', 'light', 'minutes', 'muscles', 'name', 'perWeek', 'prs', 'sets', 'top', 'week', 'workout'])
+    expect(Object.keys(p).sort()).toEqual(['badges', 'color', 'date', 'deload', 'ex', 'hour', 'kg', 'kind', 'light', 'minutes', 'muscles', 'name', 'perWeek', 'prs', 'sets', 'top', 'week', 'workout'])
     const json = JSON.stringify(p)
     expect(json).not.toContain('privé')
     expect(json).not.toContain('knie')

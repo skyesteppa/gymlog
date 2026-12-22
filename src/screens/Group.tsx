@@ -5,6 +5,9 @@ import { GroupAdmin } from '../components/GroupAdmin'
 import { GroupBoard, PlanCard } from '../components/GroupBoard'
 import { GroupFeed } from '../components/GroupFeed'
 import { MemberProfile } from '../components/MemberProfile'
+import { LiftTogether } from '../components/LiftTogether'
+import { loadDoneSessions } from '../lib/session'
+import { totalKg } from '../lib/lifted'
 import { SharedProgramCard, ShareProgramSheet } from '../components/SharedPrograms'
 import { PushToggle } from '../components/PushToggle'
 import { Btn, Card, cx, HeroHeader, SectionTitle, Segmented, Stepper, Toggle } from '../components/ui'
@@ -24,6 +27,7 @@ import {
   unbanMember,
   watchMessages,
   myGroupId,
+  syncLifted,
   flushOutbox,
   getMyProfile,
   joinGroup,
@@ -49,6 +53,7 @@ import { createSession } from '../lib/session'
 import { compareDuel, duelPairs, groupStreak, lastWeekChampions, lastWeekRecap, weekIndex, weekScores, WEEK_GOAL } from '../lib/group'
 import { setSetting, type Settings } from '../lib/settings'
 import { showToast } from '../lib/toast'
+import { clearInvite, inviteLink, parseCode, pendingInvite } from '../lib/invite'
 
 const AVATARS = ['💪', '🔥', '🦍', '🐻', '🦁', '⚡', '🚀', '🏋️', '🐺', '🦾']
 
@@ -68,6 +73,8 @@ export function Group({ settings, onOpenSession }: { settings: Settings; onOpenS
       await flushOutbox()
       const p = await getMyProfile()
       setProfile(p)
+      // Je eigen totaal getilde kilo's bijwerken voor "Samen tillen"
+      if (p) await syncLifted(totalKg(await loadDoneSessions())).catch(() => {})
       // Geen groep (meer) op dit toestel, maar wel lid van een groep? Dan daarheen (bv. na samenvoegen).
       const fallback = async () => {
         const other = p ? await myGroupId() : null
@@ -151,13 +158,23 @@ export function Group({ settings, onOpenSession }: { settings: Settings; onOpenS
   } else if (profile === undefined) {
     body = <p className="mt-6 text-center text-mute">Laden…</p>
   } else if (!profile) {
-    body = <ProfileForm busy={busy} onSave={(n, e) => run(async () => { await saveProfile(n, e); await refresh() })} />
+    const inv = pendingInvite()
+    body = (
+      <>
+        {inv && (
+          <div className="mt-4 rounded-2xl bg-acc/10 p-3 font-semibold text-acc">
+            👋 {inv.from ?? 'Een vriend'} nodigt je uit{inv.group ? ` voor ${inv.group}` : ''}. Kies eerst je naam, dan word je lid.
+          </div>
+        )}
+        <ProfileForm busy={busy} onSave={(n, e) => run(async () => { await saveProfile(n, e); await refresh() })} />
+      </>
+    )
   } else if (!settings.groupId || !data) {
     body = (
       <JoinOrCreate
         busy={busy}
         onCreate={(name) => run(async () => { const g = await createGroup(name); await setSetting('groupId', g.id) })}
-        onJoin={(code) => run(async () => { const g = await joinGroup(code); await setSetting('groupId', g.id) })}
+        onJoin={(code) => run(async () => { const g = await joinGroup(code); clearInvite(); await setSetting('groupId', g.id); showToast(`Welkom in ${g.name}! 💪`) })}
       />
     )
   } else {
@@ -324,12 +341,14 @@ export function Group({ settings, onOpenSession }: { settings: Settings; onOpenS
               type="button"
               className="mt-3 flex w-full items-center justify-between rounded-2xl bg-white/20 px-3 py-2 backdrop-blur active:bg-white/30"
               onClick={() => {
-                const text = `Train mee in Gymlog! Installeer ${location.origin}${import.meta.env.BASE_URL} en word lid van "${data.group.name}" met code ${data.group.code}`
-                if (navigator.share) void navigator.share({ text }).catch(() => {})
-                else void navigator.clipboard?.writeText(text)
+                const me = data.members.find((m) => m.id === data.me)?.name
+                const url = inviteLink(data.group.code, data.group.name, me)
+                const text = `Train mee in Gymlog! Tik op de link en word lid van "${data.group.name}" (code ${data.group.code}):`
+                if (navigator.share) void navigator.share({ text, url }).catch(() => {})
+                else void navigator.clipboard?.writeText(`${text} ${url}`).then(() => showToast('Uitnodiging gekopieerd'))
               }}
             >
-              <span className="text-sm font-semibold">Nodig vrienden uit met code</span>
+              <span className="text-sm font-semibold">Nodig vrienden uit</span>
               <span className="flex items-center gap-2 font-mono text-lg font-black tracking-widest">
                 {data.group.code} <Share2 size={16} />
               </span>
@@ -498,6 +517,8 @@ function ThisWeek({
           </button>
         )}
       </Card>
+
+      <LiftTogether data={data} onProfile={onProfile} />
 
       {/* Thema van de week */}
       <Card>
@@ -691,10 +712,42 @@ function ProfileForm({ busy, onSave }: { busy: boolean; onSave: (name: string, e
 }
 
 function JoinOrCreate({ busy, onCreate, onJoin }: { busy: boolean; onCreate: (name: string) => void; onJoin: (code: string) => void }) {
+  const invite = pendingInvite()
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(invite?.code ?? '')
+  const [pasteMsg, setPasteMsg] = useState<string | null>(null)
+  const paste = async () => {
+    try {
+      const c = parseCode(await navigator.clipboard.readText())
+      if (c) {
+        setCode(c)
+        onJoin(c)
+      } else setPasteMsg('Geen code gevonden. Typ ze hieronder.')
+    } catch {
+      setPasteMsg('Plakken lukte niet. Typ de code hieronder.')
+    }
+  }
   return (
     <>
+      {invite && (
+        <div className="bg-brand shadow-glow mt-4 rounded-3xl p-5 text-white">
+          <div className="text-sm font-bold tracking-wider text-white/80 uppercase">Uitnodiging</div>
+          <div className="text-2xl leading-tight font-black">
+            {invite.from ? `${invite.from} nodigt je uit` : 'Je bent uitgenodigd'}
+            {invite.group ? ` voor ${invite.group}` : ''}
+          </div>
+          <Btn variant="white" className="mt-4 h-14 w-full text-lg" disabled={busy} onClick={() => onJoin(invite.code)}>
+            Word lid
+          </Btn>
+        </div>
+      )}
+      {!invite && 'clipboard' in navigator && (
+        <Btn variant="primary" className="mt-4 h-14 w-full text-lg" disabled={busy} onClick={() => void paste()}>
+          Plak code en word lid
+        </Btn>
+      )}
+      {pasteMsg && <p className="mt-2 px-1 text-sm font-semibold text-warn">{pasteMsg}</p>}
+      {!invite && (
       <Card className="mt-4">
         <div className="text-lg font-black">Word lid met een code</div>
         <p className="mb-3 text-sm text-mute">Vraag de code van 6 tekens aan een vriend die al in de groep zit.</p>
@@ -710,8 +763,9 @@ function JoinOrCreate({ busy, onCreate, onJoin }: { busy: boolean; onCreate: (na
           Word lid
         </Btn>
       </Card>
+      )}
       <Card className="mt-3">
-        <div className="text-lg font-black">Maak een nieuwe groep</div>
+        <div className="text-lg font-black">{invite ? 'Of maak je eigen groep' : 'Maak een nieuwe groep'}</div>
         <p className="mb-3 text-sm text-mute">Je krijgt een code die je aan je vrienden geeft.</p>
         <input
           className="mb-3 h-14 w-full rounded-2xl bg-card2 px-4 text-lg text-ink outline-none focus:ring-2 focus:ring-acc"

@@ -6,8 +6,11 @@ import { cx } from './components/ui'
 import { setProgram } from './data/program'
 import { registerCustom } from './data/exercises'
 import { initRestPush, setRestPush } from './lib/restPush'
+import { captureInvite, isIOS, isStandalone } from './lib/invite'
+import { InviteInstall } from './screens/InviteInstall'
 
 initRestPush()
+const startInvite = captureInvite()
 import { cloudReady, flushOutbox, pokeText, takePokes } from './lib/cloud'
 import { showToast } from './lib/toast'
 import { Group } from './screens/Group'
@@ -46,7 +49,9 @@ const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
 
 export default function App() {
   const settings = useSettings()
-  const [tab, setTab] = useState<Tab>('home')
+  // Uitgenodigd en nog geen groep? Dan meteen naar Groep.
+  const [tab, setTab] = useState<Tab>(startInvite ? 'group' : 'home')
+  const [installHint, setInstallHint] = useState(!!startInvite && isIOS() && !isStandalone())
   const [route, setRoute] = useState<Route>({ name: 'tabs' })
   const backupRef = useRef<HTMLDivElement>(null)
   const [scrollToBackup, setScrollToBackup] = useState(false)
@@ -120,6 +125,7 @@ export default function App() {
   }, [scrollToBackup, tab])
 
   if (!settings) return <div className="pt-safe p-6 text-mute">Laden…</div>
+  if (installHint && startInvite) return <InviteInstall invite={startInvite} onContinue={() => setInstallHint(false)} />
   if (!settings.onboarded) return <Onboarding settings={settings} />
 
   const toTabs = () => setRoute({ name: 'tabs' })

@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { SUPABASE_KEY, SUPABASE_URL } from '../cloud-config'
 import { EXERCISES, exerciseName, modeOf } from '../data/exercises'
 import { BADGES, earnedBadges } from './achievements'
+import { sessionKg } from './lifted'
 import type { SharedProgram } from './shareProgram'
 import { WORKOUT_BY_ID, WORKOUT_META, WORKOUTS, type WorkoutId } from '../data/program'
 import { db, type Session } from '../db'
@@ -24,6 +25,8 @@ export interface Profile {
   id: string
   name: string
   emoji: string
+  /** Totaal getilde kilo's (berekend op eigen toestel) */
+  lifted_kg?: number
   joined_at?: string
 }
 export interface LiveStatus {
@@ -99,6 +102,8 @@ export interface WorkoutPayload {
   badges?: string[]
   /** Foto in de opslag (pad) */
   photo?: string
+  /** Getilde kilo's in deze training */
+  kg?: number
 }
 export interface Comment {
   id: number
@@ -253,7 +258,7 @@ export async function loadGroup(groupId: string): Promise<GroupData | null> {
   const since = new Date(Date.now() - 90 * 60_000).toISOString()
   const planSince = new Date(Date.now() - 3 * 3600_000).toISOString()
   const [p, a, l, msg, pl] = await Promise.all([
-    s.from('profiles').select('id,name,emoji').in('id', ids),
+    s.from('profiles').select('*').in('id', ids),
     s.from('activities').select('id,user_id,kind,payload,created_at').in('user_id', ids).order('created_at', { ascending: false }).limit(400),
     s.from('live_status').select('user_id,workout,sets_done,sets_total,duo,updated_at').in('user_id', ids).gte('updated_at', since),
     s.from('messages').select('id,group_id,user_id,body,created_at').eq('group_id', groupId).order('created_at', { ascending: false }).limit(80),
@@ -358,6 +363,7 @@ export function workoutPayload(s: Session, before: Session[]): WorkoutPayload {
     muscles,
     hour: new Date(s.startedAt).getHours(),
     perWeek: WORKOUTS.length,
+    kg: sessionKg(s),
     top,
     ex,
     ...(badges.length ? { badges: badges.slice(0, 3) } : {}),
@@ -670,4 +676,13 @@ export async function myGroupId(): Promise<string | null> {
   const { data, error } = await sb().from('group_members').select('group_id,joined_at').eq('user_id', uid).order('joined_at').limit(1)
   if (error) throw nice(error)
   return (data?.[0]?.group_id as string | undefined) ?? null
+}
+
+/** Je totaal getilde kilo's bijwerken in je profiel (alleen als het veranderd is). */
+export async function syncLifted(kg: number): Promise<void> {
+  const key = 'gymlog.liftedSent'
+  if (localStorage.getItem(key) === String(kg)) return
+  const uid = await ensureUser()
+  const { error } = await sb().from('profiles').update({ lifted_kg: kg }).eq('id', uid)
+  if (!error) localStorage.setItem(key, String(kg))
 }
